@@ -1,5 +1,5 @@
 import {FACES,NAMES,COLORS,center,topFace,offset} from './core.js';
-import {blankFaces,validate,completeScan,visibleConflict} from './scan.js';
+import {blankFaces,validate,completeScan,scanCandidates,visibleConflict,repairOrientations} from './scan.js';
 import {template,convex} from './grid-fit.js';
 import {readFrame,orient,mergeFaces,Stability} from './vision.js';
 import {drawGuide} from './scan-preview.js';
@@ -29,7 +29,8 @@ export function openCamera(scheme,finish){
       <div class="cam-review"></div><div class="cam-flag"></div>
     </div></div>
     <div class="cam-info">
-      <div class="segments">${btn('cam-corner','双角快扫')}${btn('cam-single','逐面扫描')}</div>
+      <div class="segments cam-modes">${btn('cam-corner','双角快扫')}${btn('cam-single','逐面扫描')}</div>
+      <div class="segments cam-choices" hidden>${btn('cam-prev',icon('ChevronLeft',16)+'上一种')}<span role="status"></span>${btn('cam-next','下一种'+icon('ChevronRight',16))}</div>
       <div class="cam-instruction"><b></b><div class="cam-hold"></div></div>
       <div class="cam-note" role="status"></div>
       <div class="cam-faces"></div>
@@ -45,11 +46,12 @@ export function openCamera(scheme,finish){
   const photo=$('.cam-photo'),ctx=photo.getContext('2d',{willReadFrequently:true}),input=dialog.querySelector('input');
   const button=name=>dialog.querySelector(`[data-action="cam-${name}"]`);
   const listeners=new AbortController(),events={signal:listeners.signal},gate=new Stability();
-  const base=blankFaces(scheme),faces={};
+  const base=blankFaces(scheme),faces={},singles=new Set();
   const count=()=>Object.keys(faces).length,missing=()=>[...order].find(f=>!faces[f]);
   const color=f=>center(scheme,f),name=f=>COLORS[color(f)]+'心';
   let corner=true,pose='UFR',target='F',stage='idle',epoch=0,timer=0,watchdog=0,lastTime=-1;
   let frame=null,result=null,drag=null,pending=[];
+  let choices=[],choice=0;
   const active=()=>!events.signal.aborted&&dialog.open&&view.isConnected;
   const live=id=>active()&&id===epoch;
   const expected=()=>[...(corner?pose:target)].map(color);
@@ -71,40 +73,53 @@ export function openCamera(scheme,finish){
     listeners.abort();halt();input.value='';frame=result=null;pending=[];
     ctx.clearRect(0,0,side,side);overlay.getContext('2d').clearRect(0,0,720,720);
   }
-  function leave(method){
-    const choice=method==='solve'?$('#cam-method').value:method;
-    cleanup();finish(choice?faces:null,choice);
+  function leave(method,accepted=faces){
+    const mode=method==='solve'?$('#cam-method').value:method;
+    const anchors=Object.keys(faces).filter(f=>!singles.has(f));
+    cleanup();finish(mode?accepted:null,mode,anchors);
   }
   function dashboard(){
-    const state=mergeFaces(base,faces),problem=stage==='problem';
+    const choosing=stage==='choose',review=stage==='problem'||choosing;
+    const state=choosing?choices[choice].state:mergeFaces(base,faces);
     $('.cam-count').textContent=`已扫 ${count()} / 6 面`;
+    $('.cam-modes').hidden=choosing;$('.cam-choices').hidden=!choosing;
     for(const kind of ['corner','single']){
       const el=button(kind),selected=corner===(kind==='corner');
       el.classList.toggle('active',selected);el.setAttribute('aria-pressed',selected);
-      el.disabled=stage==='loading'||problem||(kind==='corner'&&count()===6);
+      el.disabled=stage==='loading'||review||(kind==='corner'&&count()===6);
     }
     const show=(f,text)=>tag(color(f),name(f)+text);
-    $('.cam-instruction b').textContent=problem?'请核对六面，点下方小图重扫':corner?
-      (count()?'按中心色转动整颗，不拧层':'对准一个角，同时露出三面'):`${faces[target]?'重扫':'对准'}${NAMES[target]}面，保持上边水平`;
-    $('.cam-hold').innerHTML=problem?'也可以手动修改个别色块':corner?
-      show(pose[0],'在上')+show(pose[1],'左下')+show(pose[2],'右下'):show(target,'朝你')+show(topFace[target],'在上');
+    const title=$('.cam-instruction b'),hold=$('.cam-hold');
+    if(choosing){
+      title.textContent=`有 ${choices.length} 种拼法，请对照实物选择`;
+      hold.innerHTML=show('U','在上')+show('F','朝你');
+      $('.cam-choices span').textContent=`${choice+1} / ${choices.length}`;
+      const common=[...state].map((c,i)=>choices.every(p=>p.state[i]===c)?c:'?');
+      $('.cam-review').innerHTML=net(state,false,false,[],common);
+    }else if(review){
+      title.textContent='请核对识别结果';hold.textContent='点下方小图重扫，也可以手动改色';
+    }else{
+      title.textContent=corner?(count()?'按中心色转动整颗，不拧层':'对准一个角，同时露出三面'):`${faces[target]?'重扫':'对准'}${NAMES[target]}面，保持上边水平`;
+      hold.innerHTML=corner?show(pose[0],'在上')+show(pose[1],'左下')+show(pose[2],'右下'):show(target,'朝你')+show(topFace[target],'在上');
+    }
     $('.cam-faces').innerHTML=[...order].map(f=>{
-      const selected=!problem&&(corner?pose.includes(f):target===f);
+      const selected=!review&&(corner?pose.includes(f):target===f);
       return btn('cam-face-'+f,`${grid(state,f,false)}<span>${NAMES[f]}${faces[f]?icon('Check',12):''}</span>`,
         (selected?'active ':'')+(faces[f]?'done':''),`${faces[f]?'重扫':'扫描'}${NAMES[f]}面 · ${name(f)}`,stage==='loading'?'disabled':'');
     }).join('');
-    button('edit').disabled=!count();button('edit').hidden=problem||stage==='adjust';
-    button('again').hidden=!problem;$('.cam-tools').hidden=stage!=='adjust';
+    button('edit').disabled=!count();button('edit').hidden=review||stage==='adjust';
+    button('again').hidden=!review;$('.cam-tools').hidden=stage!=='adjust';
   }
-  function screen(next){
+  function screen(next,options=[]){
     stage=view.dataset.stage=next;
+    choices=options;choice=0;
     const main=button('main');
     main.disabled=next==='request'||next==='loading';
     main.innerHTML={live:icon('ScanLine',17)+'定格调整',request:'连接中…',loading:'识别中…',
-      idle:icon('Camera',17)+'开启相机',adjust:icon('Check',17)+'使用这张',problem:'手动改色'}[next];
-    button('album').hidden=next==='problem';
-    $('.cam-flag').textContent={idle:'拿法示意',request:'等待授权',live:'自动识别',loading:'照片',problem:'核对颜色',adjust:''}[next];
-    if(next!=='problem')$('.cam-review').replaceChildren();
+      idle:icon('Camera',17)+'开启相机',adjust:icon('Check',17)+'使用这张',problem:'手动改色',choose:'确认并复原'}[next];
+    button('album').hidden=next==='problem'||next==='choose';
+    $('.cam-flag').textContent={idle:'拿法示意',request:'等待授权',live:'自动识别',loading:'照片',problem:'核对颜色',choose:'核对朝向',adjust:''}[next];
+    $('.cam-review').replaceChildren();
     dashboard();
   }
   function guide(){
@@ -112,23 +127,46 @@ export function openCamera(scheme,finish){
     drawGuide(overlay,template(corner),expected());
   }
   function idle(text){halt();screen('idle');guide();note(text)}
+  function useState(state,message){
+    const accepted=Object.fromEntries([...order].map(f=>[f,state.slice(offset(f),offset(f)+9)]));
+    leave('solve',accepted);if(message)toast(message,4500);
+    return true;
+  }
   function accept(part,morePhotos=false){
     const seen=Object.keys(part.faces);
     if(corner&&stage!=='adjust'&&seen.every(f=>faces[f])){note('这些面已收录，请换一个角，或点小图重扫。');return false}
-    for(const f of seen)if(!corner||!faces[f]||stage==='adjust')faces[f]=part.faces[f];
+    for(const f of seen)if(!corner||!faces[f]||stage==='adjust'){
+      faces[f]=part.faces[f];
+      // A single centre identifies the face, not which edge was at the top.
+      // A corner shot fixes the axes of all three faces together.
+      if(corner)singles.delete(f);else singles.add(f);
+    }
     const state=mergeFaces(base,faces);
-    if(state.includes('?')&&(count()===6||count()===5&&!morePhotos)){
-      const completed=completeScan(state);
+    if(count()===5&&!morePhotos){
+      const completed=completeScan(state,[...singles]);
       if(completed){
-        const what=missing()?NAMES[missing()]+'面':'不清晰的色格';
-        for(const f of order)faces[f]=completed.slice(offset(f),offset(f)+9);
-        leave('solve');toast(`已由其余颜色唯一确定${what}，请核对实物。`,4200);return true;
+        const face=missing(),what=face==='D'?'底面':NAMES[face]+'面';
+        const rolled=[...state].some((c,i)=>c!=='?'&&c!==completed[i]);
+        return useState(completed,`已${rolled?'对齐照片并':''}推算出${what}，请核对实物。`);
       }
     }
     if(count()===6){
       const check=validate(state);
       if(check.ok){leave('solve');return true}
-      halt();guide();screen('problem');$('.cam-review').innerHTML=net(state,'cam-face-',false,check.bad);
+      const partial=check.code==='blank',maxChoices=12;
+      const repairs=partial?scanCandidates(state,[...singles],maxChoices+1).map(state=>({state})):repairOrientations(state,[...singles]);
+      if(repairs.length===1){
+        const {state:aligned,changes}=repairs[0];
+        if(partial)return useState(aligned,'已推算出不清晰的色格，请核对实物。');
+        return useState(aligned,`已对齐 ${changes.length} 张照片的方向，未改色。请核对实物。`);
+      }
+      halt();guide();
+      if(repairs.length&&(!partial||repairs.length<=maxChoices)){
+        screen('choose',repairs);
+        note(partial?'已推算不清晰的色格，圆点标出不同处。':'圆点标出不同的格子，不用拧魔方。');return true;
+      }
+      screen('problem');$('.cam-review').innerHTML=net(state,'cam-face-',false,check.bad);
+      if(check.bad.length)$('.cam-flag').textContent='核对圆点处';
       note(check.message,true);return true;
     }
     if(corner&&count()===3)pose=[seen[0],seen[2],seen[1]].map(opposite).join('');
@@ -219,7 +257,7 @@ export function openCamera(scheme,finish){
       for(const p of ['UFR','URB','UBL','ULF','DFL','DLB','DBR','DRF'])if(score(p)>score(pose))pose=p;
     }
     if(stage==='adjust'&&frame){dashboard();adjust();return}
-    if(stage==='problem')screen('idle');
+    if(stage==='problem'||stage==='choose')screen('idle');
     dashboard();guide();note(corner?'一次拍三面，保持稳定。':'按提示摆正中心色。换面只转整颗，不拧层。');
   }
   dialog.addEventListener('click',e=>{
@@ -228,8 +266,13 @@ export function openCamera(scheme,finish){
     e.stopPropagation();
     if(action==='cam-back')leave();
     else if(action==='cam-edit')leave('manual');
+    else if(stage==='choose'&&(action==='cam-next'||action==='cam-prev')){
+      choice=(choice+(action==='cam-next'?1:-1)+choices.length)%choices.length;
+      dashboard();
+    }
     else if(action==='cam-again'){
       for(const f of order)delete faces[f];
+      singles.clear();
       corner=true;pose='UFR';target='F';idle('请重新对准一个角，或从相册选择照片。');
     }
     else if(action==='cam-album'){
@@ -237,6 +280,7 @@ export function openCamera(scheme,finish){
       input.click();
     }else if(action==='cam-main'){
       if(stage==='idle')start();
+      else if(stage==='choose')useState(choices[choice].state);
       else if(stage==='live'&&frame){halt();screen('adjust');displayFrame()}
       else if(stage==='adjust'&&parsed().ok){
         const rest=pending;pending=[];

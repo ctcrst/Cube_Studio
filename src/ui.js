@@ -28,10 +28,12 @@ export function grid(s,f,labels=true,compare){
   return `<span class="facegrid">${[...s.slice(offset(f),offset(f)+9)].map((c,i)=>`<span style="--swatch:${PALETTE[c]||'var(--blank)'}" class="tile ${c}${compare&&c!==compare[offset(f)+i]?' changed':''}">${labels&&i===4?f:''}</span>`).join('')}</span>`;
 }
 export function net(s,action='view-',labels=true,bad=[],compare){
+  const reference=bad.length?[...s].map((c,i)=>bad.includes(i)?null:c):compare;
   return `<div class="net">${[...'ULFRBD'].map(f=>{
     const cls=`net-${f} net-face${bad.some(i=>Math.floor(i/9)===FACES.indexOf(f))?' wrong':''}`;
     const label=`${NAMES[f]}面 · ${COLORS[center(s,f)]}色中心`;
-    return action?btn(action+f,grid(s,f,labels),cls,label):`<span class="${cls}" aria-label="${label}">${grid(s,f,labels,compare)}</span>`;
+    const tiles=grid(s,f,labels,reference);
+    return action?btn(action+f,tiles,cls,label):`<span class="${cls}" aria-label="${label}">${tiles}</span>`;
   }).join('')}</div>`;
 }
 export function turnPad(s,variant=0){

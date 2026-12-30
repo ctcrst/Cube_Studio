@@ -24,6 +24,10 @@ for(const engine of [chromium,webkit]){
     }
   }
   await click(p,'validate');await p.waitForSelector('[data-action="repair-0"]');
+  assert.doesNotMatch(await p.locator('#scan-error').innerText(),/不能|不可能|角块|棱块/,'a workable orientation is not an impossible piece');
+  assert.equal(await p.locator('.face-tab.error,.paint-cell.error,.net-face.wrong').count(),0);
+  assert.equal(await p.locator('#scan-error').getAttribute('role'),'status');
+  assert.equal(await p.locator('.face-tab.active').getAttribute('data-action'),'face-B','show the face to be aligned, not the first corner that failed');
   await shot(p,'fix-'+engine.name());await click(p,'repair-0');
   await click(p,'validate');await shot(p,'check-'+engine.name());
   await click(p,'start-physical');await settled(p);await checkFit(p);

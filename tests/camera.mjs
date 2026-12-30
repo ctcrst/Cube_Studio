@@ -1,6 +1,6 @@
 import {launch,prepare,open,chromium,webkit,assert,click,shot,checkFit,state,settled,apply,parse,HOME} from './browser-utils.mjs';
 import {render} from './camera-fixtures.mjs';
-import {blankFaces} from '../src/scan.js';
+import {blankFaces,rotateGrid} from '../src/scan.js';
 import {offset} from '../src/core.js';
 import {firefox} from 'playwright';
 
@@ -38,6 +38,19 @@ for(const engine of [chromium,webkit,firefox]){
     assert.equal(await p.getByRole('button',{name:'相机扫描'}).count(),1,'camera must be optional inside manual input');
     await click(p,'camera');await p.waitForSelector('.cam-note:has-text("相册")');
     assert.equal(await p.evaluate(()=>window.requests),1);await checkFit(p);await shot(p,'camera-start-'+id);
+    // These two individually possible corners disagree. Rotating F alone
+    // would yield a valid net but contradict the axes of the first photo.
+    const fixed=rotateGrid(apply(HOME,parse('R U2 F2 U2')),'F',3);
+    await select(p,[await photo(p,fixed,'UFR'),await photo(p,fixed,'DLB')]);
+    await p.waitForSelector('.cam-view[data-stage=problem]');await click(p,'cam-main');
+    const offers=p.locator('[data-action^="repair-"]');
+    assert.equal(await offers.count(),0,'switching to manual input must keep the two corner frames fixed');
+    await p.reload();await p.waitForSelector('#app[data-ready=true]');await click(p,'physical');await click(p,'validate');
+    assert.equal(await offers.count(),0,'revalidation respects the original corner frames');
+    await click(p,'scan-more');await p.locator('#face-code').fill(fixed);await click(p,'scan-load');await click(p,'validate');
+    assert.ok(await offers.count()>0,'pasting a separate manual entry releases the anchors');
+    await click(p,'unpaint');await click(p,'validate');assert.equal(await offers.count(),0,'undo restores the anchors');
+    await click(p,'scan-more');await click(p,'scan-reset');await click(p,'camera');
     const a=await photo(p,cube,'UFR',{pitch:25,yaw:36,angle:3,noise:7}),b2=await photo(p,cube,'DLB');
     const impossible=cube.slice(0,8)+cube[9]+cube.slice(9);
     await select(p,await photo(p,impossible,'UFR'));
@@ -71,6 +84,16 @@ for(const engine of [chromium,webkit,firefox]){
     await select(p,[await photo(p,wrong,'UFR'),b2]);await p.waitForSelector('.cam-view[data-stage=problem]');
     assert.match(await p.locator('.cam-note').innerText(),/多了/);await shot(p,id+'-wrong-count');
     await p.locator('.cam-faces [data-action=cam-face-U]').click();await select(p,singles[4]);await started(p,cube);
+    const mistaken=[...apply(HOME,parse('R U F B D'))];
+    [mistaken[0],mistaken[3]]=[mistaken[3],mistaken[0]];
+    await click(p,'mode-free');await click(p,'physical');await click(p,'camera');await click(p,'cam-single');
+    await select(p,await Promise.all([...'FRBLUD'].map(f=>photo(p,mistaken.join(''),f))));
+    await p.waitForSelector('.cam-view[data-stage=problem]');
+    assert.equal(await p.locator('.cam-review .tile.changed').count(),3,'mark the three individual stickers to compare');
+    assert.match(await p.locator('.cam-note').innerText(),/当前拼法.*黄、黄、橙/);
+    await shot(p,'camera-conflict-'+id);await click(p,'cam-main');
+    assert.equal(await draft(),mistaken.join(''),'do not change colours to force an answer');
+    await click(p,'unpaint');assert.equal(await draft(),cube);await click(p,'close');
     await click(p,'mode-free');await click(p,'physical');await click(p,'camera');
     await click(p,'cam-single');
     const unique=apply(HOME,parse('R F2'));
@@ -88,6 +111,49 @@ for(const engine of [chromium,webkit,firefox]){
     await select(p,[await photo(p,'?'+cube.slice(1),'UFR'),b2]);await started(p,cube);
     await click(p,'mode-free');await click(p,'physical');await click(p,'camera');
     await select(p,['screenshots/corner-front.png','screenshots/corner-opposite.png']);await started(p,cube);
+    // Six single-face photos, all but the left one rolled 90° counterclockwise.
+    const rolled=['FFURUBBFL','RUDRRBBUD','RFLUFUFDF','BRBRDLRBL','ULDLLFFDD','LDUDBBULR'].join('');
+    const aligned='BRFFUFLBUBRRURUDBDFURDFFFULRRBBDRLLBULDLLFFDDUDLLBDRBU';
+    await click(p,'mode-free');await click(p,'physical');await click(p,'camera');await click(p,'cam-single');
+    await select(p,await Promise.all([...'FRBLUD'].map(f=>photo(p,rolled,f))));
+    await p.waitForFunction(()=>!document.querySelector('dialog[open]')||document.querySelector('.cam-view')?.dataset.stage==='problem');
+    assert.equal(await p.locator('dialog[open]').count(),0,'a unique rotation-only correction must not be rejected as an impossible corner');
+    assert.match(await p.locator('#toast').textContent(),/对齐 5 张照片.*未改色/);
+    assert.equal(await draft(),aligned);await started(p,aligned);
+    // R and L' give the same six photographs with different in-plane rotations.
+    const two=rotateGrid(apply(HOME,['R']),'U');
+    const photos=await Promise.all([...'FRBLUD'].map(f=>photo(p,two,f)));
+    await click(p,'mode-free');await click(p,'physical');await click(p,'camera');await click(p,'cam-single');
+    await select(p,photos);
+    await p.waitForFunction(()=>document.querySelector('.cam-count')?.textContent.includes('6 / 6')||!document.querySelector('dialog[open]'));
+    assert.equal(await p.locator('.cam-note.warn,.cam-review .wrong').count(),0,'multiple fits are not bad stickers');
+    assert.match(await p.locator('.cam-instruction').innerText(),/2 种拼法/);
+    const preview=()=>p.locator('.cam-review .net').evaluate(el=>Array.from('URFDLB',f=>[...el.querySelectorAll('.net-'+f+' .tile')].map(t=>t.classList[1]).join('')).join(''));
+    assert.equal(await preview(),apply(HOME,['R']));await checkFit(p);await shot(p,'camera-choices-'+id);
+    await p.setViewportSize({width:375,height:548});
+    assert.ok(await p.evaluate(()=>document.querySelector('.cam-flag').getBoundingClientRect().bottom<document.querySelector('.cam-review .net-U').getBoundingClientRect().top),'keep the label clear of the upper face on short screens');
+    await p.setViewportSize({width:390,height:844});
+    await click(p,'cam-next');assert.equal(await preview(),apply(HOME,["L'"]));
+    await click(p,'cam-prev');assert.equal(await preview(),apply(HOME,['R']));
+    assert.equal(await draft(),aligned,'a preview is not a new draft');
+    await click(p,'cam-next');await click(p,'cam-main');await started(p,apply(HOME,["L'"]));
+    // An unreadable sticker can still leave two possible nets. Don't pick one
+    // or ask for a rescan when the user can simply confirm the right preview.
+    await click(p,'mode-free');await click(p,'physical');await click(p,'camera');await click(p,'cam-single');
+    const obscured=two.slice(0,10)+'?'+two.slice(11);
+    await select(p,await Promise.all([...'FRBLUD'].map(f=>photo(p,obscured,f))));
+    await p.waitForSelector('.cam-view:is([data-stage=problem],[data-stage=choose])');
+    assert.match(await p.locator('.cam-instruction').innerText(),/2 种拼法/);
+    assert.match(await p.locator('.cam-note').innerText(),/推算/);
+    const optionA=await preview();await click(p,'cam-next');const optionB=await preview();
+    assert.deepEqual(new Set([optionA,optionB]),new Set([apply(HOME,['R']),apply(HOME,["L'"])]));
+    assert.equal(await draft(),apply(HOME,["L'"]));
+    await click(p,'cam-main');await started(p,optionB);
+    await click(p,'mode-free');await click(p,'physical');await click(p,'camera');await click(p,'cam-single');
+    await select(p,await five(rolled));
+    await p.waitForFunction(()=>document.querySelector('.cam-count')?.textContent.includes('5 / 6')||!document.querySelector('dialog[open]'));
+    assert.equal(await p.locator('dialog[open]').count(),0,'five rolled photos uniquely identify the sixth too');
+    assert.match(await p.locator('#toast').textContent(),/对齐.*底面/);await started(p,aligned);
     await click(p,'mode-free');await click(p,'physical');await click(p,'camera');
     await select(p,[await photo(p,'???'+cube.slice(3),'UFR'),b2]);
     await p.waitForSelector('.cam-view[data-stage=adjust]');await click(p,'cam-main');
@@ -97,6 +163,6 @@ for(const engine of [chromium,webkit,firefox]){
     await click(p,'mode-free');await click(p,'physical');await click(p,'camera');
     await select(p,[await photo(p,HOME,'UFR'),await photo(p,HOME,'DLB'),a]);
     await p.waitForSelector('.review-dialog:has-text("六面已还原")');assert.equal(await draft(),HOME,'stop processing on first valid cube');
-    await close();console.log(id,'manual draft + undo, permission, invalid file, duplicate, two corners, six faces, retake, solved early stop OK');
+    await close();console.log(id,'manual draft + undo, permission, invalid file, duplicate, two corners, six faces, retake, photo alignment, ambiguous and conflicting grids, early stop OK');
   }finally{await b.close()}
 }

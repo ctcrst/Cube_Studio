@@ -20,6 +20,7 @@ export class PhysicalInput{
   constructor(start){
     this.start=start;
     const d=store.load('draft');this.d=validDraft(d)?d:standard();
+    if(typeof this.d.anchors!=='string'||!/^[URFDLB]{0,6}$/.test(this.d.anchors))this.d.anchors='';
     this.undo=[];this.problem=null;this.repairs=[];
   }
   open(edit){
@@ -27,12 +28,19 @@ export class PhysicalInput{
     this.record=savedPhysical();this.problem=null;this.repairs=[];this.render();
   }
   save(){store.save('draft',this.d)}
-  change(s){
-    if(s!==this.d.state){
+  change(s,anchors=this.d.anchors||''){
+    if(s!==this.d.state||anchors!==(this.d.anchors||'')){
       this.undo.push({...this.d}); if(this.undo.length>140) this.undo.shift();
-      this.d.state=s;
+      this.d.state=s;this.d.anchors=anchors;
     }
     this.problem=null;this.repairs=[];
+  }
+  showIssue(check){
+    const d=this.d;
+    this.repairs=repairOrientations(d.state,[...FACES].filter(f=>!d.anchors?.includes(f)));
+    this.problem=this.repairs.length?null:check;
+    d.face=this.repairs[0]?.changes[0].f||HOME[check.bad[0]]||d.face;
+    d.color=center(d.state,d.face);
   }
   render(){
     const {state:s,face:f,color:c}=this.d;
@@ -54,7 +62,10 @@ export class PhysicalInput{
     }).join('');
     const arrow=f2=>tag(center(s,f2),desc(s,f2));
     const resume=this.record&&this.record.pos<this.record.moves.length?btn('resume',`${icon('History',15)} 继续上次复原 · ${this.record.pos}/${this.record.moves.length} 步 ${icon('ChevronRight',15)}`,'resume'):'';
-    const issues=err?`<div class="scan-alert" id="scan-error" role="alert">${err.message}${this.repairs.length?`<p>只转动录入图、不改颜色，有 ${this.repairs.length} 种可行的摆法。请选择后核对。</p>${this.repairs.slice(0,5).map(({changes},i)=>btn('repair-'+i,changes.map(({f,n})=>`${NAMES[f]}面${['','顺转 90°','转 180°','逆转 90°'][n]}`).join('、'),'repair')).join('')}`:''}</div>`:'';
+    const issues=this.repairs.length?`<div class="scan-alert" id="scan-error" role="status">
+      只需调整录入图的朝向，不用改色或拧魔方。<p>点选下方${this.repairs.length>1?`${this.repairs.length} 种拼法之一`:'拼法'}，再对照实物检查。</p>
+      <div class="scan-offers">${this.repairs.map(({changes},i)=>btn('repair-'+i,changes.map(({f,n})=>`${NAMES[f]}面${['','顺转 90°','转 180°','逆转 90°'][n]}`).join('、'),'repair')).join('')}</div></div>`:
+      err?`<div class="scan-alert" id="scan-error" role="alert">${err.message}</div>`:'';
     modal('实体魔方复原',`${resume}<div class="row scan-status"><span>逐面涂色 <b>${done} / 48</b></span>${btn('centers','调整中心色','link')}${btn('scan-more',icon('Settings2',16)+' 更多','link')}</div>
       <div class="face-tabs">${[...order].map(button).join('')}</div>
       <div class="scan-layout">
@@ -66,7 +77,7 @@ export class PhysicalInput{
       </div>
       <div class="paint-lead">先选颜色，再点格子。换面只转整颗，不拧层。</div><div class="palette">${palette}</div>${issues}`,
       `${ib('face-'+order[Math.max(0,at-1)],'ChevronLeft','上一面','secondary',19,!at)}${at<5?btn('face-'+order[at+1],`下一面 ${icon('ChevronRight',16)}`,'secondary'):btn('scan-net','看六面','secondary')}${btn('validate','检查并复原','primary')}`,'scan-dialog',false,btn('camera',icon('Camera',17)+'相机扫描','physical-btn camera-trigger'));
-    if(err) requestAnimationFrame(()=>{const body=$('#popup .dialog-main');if(body)body.scrollTop=body.scrollHeight});
+    if(issues) requestAnimationFrame(()=>{const body=$('#popup .dialog-main');if(body)body.scrollTop=body.scrollHeight});
   }
   review(){
     const s=this.d.state;
@@ -91,15 +102,16 @@ export class PhysicalInput{
     const d=this.d,s=d.state,f=d.face;
     const [cmd,arg]=action.split('-');
     if(action==='camera'){
-      openCamera(s,(faces,method)=>{
+      openCamera(s,(faces,method,anchors)=>{
         if(!faces){this.render();return}
         const next=mergeFaces(s,faces);
-        this.change(next);
+        // Replacing some faces must not release the other corner photo's axes.
+        const fixed=[...FACES].filter(k=>faces[k]?anchors.includes(k):d.anchors?.includes(k));
+        this.change(next,fixed.join(''));
         const check=validate(next);
-        if(!check.ok){
-          if(check.code!=='blank')this.problem=check;
-          d.face=HOME[check.bad[0]]||'F';d.color=center(next,d.face);
-        }
+        if(check.code==='blank'){
+          d.face=HOME[check.bad[0]];d.color=center(next,d.face);
+        }else if(!check.ok)this.showIssue(check);
         this.save();
         if(method==='manual'||!check.ok)this.render();
         else if(isSolved(next))this.review();
@@ -113,16 +125,15 @@ export class PhysicalInput{
       if(+arg%9!==4) this.change(replaceAt(s,+arg,d.color));
     }else if(action==='unpaint'){
       if(this.undo.length)this.d=this.undo.pop();this.problem=null;this.repairs=[];
-    }else if(action==='rotate-face')this.change(rotateGrid(s,f));
+    }else if(action==='rotate-face')this.change(rotateGrid(s,f),d.anchors?.replace(f,''));
     else if(action==='clear-face'||action==='fill-face'){
       const n=offset(f),g=s.slice(n,n+9);
       const next=action==='clear-face'?`????${center(s,f)}????`:g.replaceAll('?',center(s,f));
-      this.change(s.slice(0,n)+next+s.slice(n+9));
+      this.change(s.slice(0,n)+next+s.slice(n+9),action==='clear-face'?d.anchors?.replace(f,''):d.anchors);
     }else if(action==='validate'){
       const result=validate(s);
       if(result.ok){this.review();return true}
-      this.problem=result;this.repairs=repairOrientations(s);
-      if(result.bad.length)d.face=HOME[result.bad[0]];
+      this.showIssue(result);
     }else if(cmd==='repair'){
       this.change(this.repairs[+arg].state);
     }else if(action==='scan-net'){
@@ -135,16 +146,16 @@ export class PhysicalInput{
       ${btn('scan-reset','重新录入六面','secondary wide')}${btn('scan-current','从屏幕上的魔方载入','secondary wide')}
       <h3>粘贴 54 格</h3><p>顺序为 U R F D L B，每面从左到右、从上到下。可用中文颜色，或 U 黄、R 红、F 蓝、D 白、L 橙、B 绿。</p>
       <textarea id="face-code" rows="3" maxlength="200" placeholder="${escape(HOME)}" aria-label="输入魔方六面颜色"></textarea><p class="warn" id="code-warning"></p>`,btn('scan-back','返回','secondary')+btn('scan-load','载入色格','primary'),'code-dialog');return true;
-    }else if(action==='scan-current')this.change(current);
+    }else if(action==='scan-current')this.change(current,'');
     else if(action==='scan-load'){
       const code=$('#face-code').value.replace(/[\s,\/，]/g,'').toUpperCase().replace(/[黄红蓝白橙绿]/g,c=>FACES['黄红蓝白橙绿'.indexOf(c)]);
       const check=validate(code);
       if(!/^[URFDLB]{54}$/.test(code)||check.code==='center'){
         $('#code-warning').textContent=check.code==='center'?check.message:'请填入 54 个有效色格。';return true;
       }
-      this.change(code);
+      this.change(code,'');
     }else if(action==='scan-reset'){
-      this.change(blankFaces(s));d.face='F';d.color=center(s,'F');
+      this.change(blankFaces(s),'');d.face='F';d.color=center(s,'F');
     }else if(action==='resume'||action==='start-physical'||action==='physical-fast'){
       const resume=action==='resume'?this.record:null;
       const start=resume?.start||s;

@@ -18,21 +18,26 @@ function parity(a){
   for(let i=1;i<a.length;i++) for(let j=0;j<i;j++) if(a[j]>a[i]) p^=1;
   return p;
 }
-function checkGroups(s,quick=false){
+function checkGroups(raw,s,quick=false){
   const seen=new Map();
   for(const group of groups){
     const k=key(s,group);
     if(k.includes('?'))continue;
-    if(!legal.has(k)) return quick||fail('piece',`请检查${names(group)}${group.length===2?'棱':'角'}块：同一块上不能出现重复色或相对色。`,group);
+    if(!legal.has(k)){
+      if(quick)return true;
+      const colors=group.map(i=>COLORS[raw[i]]).join('、');
+      const reason=new Set(k).size<k.length?'重复色':'相对色';
+      return fail('piece',`按当前拼法，${names(group)}${group.length===2?'棱':'角'}块是${colors}，有${reason}。请核对这几格。`,group);
+    }
     const prev=seen.get(k);
-    if(prev) return quick||fail('piece',`${names(prev)}与${names(group)}出现相同的色块组合。请核对这两处和每面的朝向。`,[...group,...prev]);
+    if(prev) return quick||fail('piece',`按当前拼法，${names(prev)}与${names(group)}的配色相同。请核对这两处和各面朝向。`,[...group,...prev]);
     seen.set(k,group);
   }
   return null;
 }
-export const visibleConflict=raw=>checkGroups(normalized(raw));
+export const visibleConflict=raw=>checkGroups(raw,normalized(raw));
 function inspect(raw,s,quick=false){
-  const issue=checkGroups(s,quick);
+  const issue=checkGroups(raw,s,quick);
   if(issue)return quick?null:issue;
   // Cube.fromString is intentionally permissive. Round-trip before checking
   // orientation and permutation parity so mirrored corners cannot slip through.
@@ -40,11 +45,11 @@ function inspect(raw,s,quick=false){
   if(back!==s){
     if(quick) return null;
     const g=groups.find(a=>a.some(i=>s[i]!==back[i]));
-    return fail('piece',`${names(g)}角块的三色次序不对，请检查是否把某面左右看反了。`,g);
+    return fail('piece',`按当前拼法，${names(g)}角块的三色顺序相反。请检查照片是否镜像。`,g);
   }
-  if(sum(cube.eo)%2) return fail('flip','棱块翻转数不对。请核对各面边中间的格子，特别是顶、底面的方向。');
-  if(sum(cube.co)%3) return fail('twist','角块方向不可能由正常转动得到。请检查各面四角以及顶、底朝向。');
-  if(parity(cube.ep)!==parity(cube.cp)) return fail('parity','棱块与角块的位置无法同时还原。请核对是否有两块填反，或实体曾经拆装。');
+  if(sum(cube.eo)%2) return fail('flip','当前展开图的棱块方向有冲突。请核对每条边中间的格子。');
+  if(sum(cube.co)%3) return fail('twist','当前展开图的角块方向有冲突。请核对各面的四角和中心配色。');
+  if(parity(cube.ep)!==parity(cube.cp)) return fail('parity','当前展开图的棱块和角块位置不匹配。请核对是否有两格颜色对调了。');
   return {ok:true,state:raw,cube};
 }
 export function validate(state){
@@ -61,23 +66,39 @@ export function validate(state){
 }
 // A fifth face sometimes fixes the sixth. Search only missing stickers,
 // never change an observed colour, and stop as soon as two answers exist.
-export function completeScan(raw){
+export function completeScan(raw,rotatable=''){
+  const answers=scanCandidates(raw,rotatable,2);
+  return answers.length===1?answers[0]:null;
+}
+// Six captured faces may only need a choice between a few possible fills.
+// A caller can request one extra result to detect an oversized list.
+export function scanCandidates(raw,rotatable,limit){
   const blanks=validate(raw);
-  if(blanks.code!=='blank'||blanks.bad.length>8||!/^[URFDLB?]{54}$/.test(raw))return null;
+  if(blanks.code!=='blank'||blanks.bad.length>8||!/^[URFDLB?]{54}$/.test(raw))return [];
+  const answers=new Set();
+  findCompletions(raw,answers,limit);
+  // Respect the requested hold if it fits. If it doesn't, different photo
+  // rotations and different fills both count toward ambiguity.
+  if(!answers.size&&rotatable.length)visitRotations(raw,rotatable,s=>{
+    if(s!==raw)findCompletions(s,answers,limit);
+    return answers.size>=limit;
+  });
+  return [...answers];
+}
+function findCompletions(raw,answers,limit){
   const values=[...normalized(raw)],used=new Set(),pending=[];
   for(const g of groups){
     const unknown=g.filter(i=>values[i]==='?');
     if(unknown.length){pending.push({g,unknown});continue}
     const id=key(values,g);
-    if(!legal.has(id)||used.has(id))return null;
+    if(!legal.has(id)||used.has(id))return;
     used.add(id);
   }
   pending.sort((a,b)=>a.unknown.length-b.unknown.length);
-  let result=null,ambiguous=false;
   function visit(index,slot=0){
     if(index===pending.length){
       const s=values.join('');
-      if(inspect(s,s,true)?.ok){if(result)ambiguous=true;else result=values.map(f=>center(raw,f)).join('')}
+      if(inspect(s,s,true)?.ok)answers.add(values.map(f=>center(raw,f)).join(''));
       return;
     }
     const {g,unknown}=pending[index];
@@ -90,11 +111,10 @@ export function completeScan(raw){
     }
     for(const f of FACES){
       values[unknown[slot]]=f;visit(index,slot+1);
-      if(ambiguous)break;
+      if(answers.size>=limit)break;
     }
   }
   visit(0);
-  return ambiguous?null:result;
 }
 export function rotateGrid(state,f,n=1){
   const start=offset(f);
@@ -102,23 +122,26 @@ export function rotateGrid(state,f,n=1){
   for(let k=0;k<(n+4)%4;k++) grid=[6,3,0,7,4,1,8,5,2].map(i=>grid[i]).join('');
   return state.slice(0,start)+grid+state.slice(start+9);
 }
-export function repairOrientations(raw){
-  // Only permute whole grids; never invent a sticker. Keep all ambiguous
-  // outcomes distinct and let the user check the net before accepting.
-  if(!['piece','twist','flip','parity'].includes(validate(raw).code)) return [];
-  const results=[];
+function visitRotations(raw,rotatable,inspectGrid){
+  const order=[...FACES].filter(f=>rotatable.includes(f));
   function visit(depth,s,changes){
-    if(depth===6){
-      if(inspect(s,normalized(s),true)?.ok) results.push({state:s,changes});
-      return;
-    }
-    const f=FACES[depth];
+    if(depth===order.length)return inspectGrid(s,changes);
+    const f=order[depth];
     for(let n=0;n<4;n++){
       const next=rotateGrid(s,f,n);
       if(n&&next===s) break;
-      visit(depth+1,next,n?[...changes,{f,n}]:changes);
+      if(visit(depth+1,next,n?[...changes,{f,n}]:changes))return true;
     }
   }
   visit(0,raw,[]);
+}
+export function repairOrientations(raw,rotatable=FACES){
+  // Only permute whole grids; never invent a sticker. Keep all ambiguous
+  // outcomes distinct and let the user check the net before accepting.
+  if(!rotatable.length||!['piece','twist','flip','parity'].includes(validate(raw).code))return [];
+  const results=[];
+  visitRotations(raw,rotatable,(s,changes)=>{
+    if(inspect(s,normalized(s),true)?.ok)results.push({state:s,changes});
+  });
   return results.sort((a,b)=>a.changes.length-b.changes.length);
 }

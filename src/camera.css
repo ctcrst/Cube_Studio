@@ -6,8 +6,10 @@
 .cam-view{position:relative;isolation:isolate;overflow:hidden;aspect-ratio:1;width:100%;max-width:min(410px,calc(100dvh - 244px));margin:auto;border-radius:18px;background:radial-gradient(ellipse at 45% 36%,#233448,#101721 75%);box-shadow:inset 0 0 0 1px #8097b22e}
 .cam-view video,.cam-view canvas,.cam-review{position:absolute;inset:0;object-fit:cover;width:100%;height:100%;pointer-events:none}
 .cam-view video,.cam-view .cam-photo,.cam-review{opacity:0}
-.cam-view[data-stage=live] video,.cam-view[data-stage=adjust] .cam-photo,.cam-view[data-stage=problem] .cam-review{opacity:1}
-.cam-view[data-stage=problem] .cam-guide{display:none}.cam-review{display:flex;padding:14px;align-items:center}.cam-view[data-stage=problem] .cam-review{pointer-events:auto;background:var(--soft)}
+.cam-view[data-stage=live] video,.cam-view[data-stage=adjust] .cam-photo,.cam-view:is([data-stage=problem],[data-stage=choose]) .cam-review{opacity:1}
+.cam-view:is([data-stage=problem],[data-stage=choose]) .cam-guide{display:none}.cam-review{display:flex;padding:36px 14px 10px;align-items:center;background:var(--soft)}.cam-view[data-stage=problem] .cam-review{pointer-events:auto}
+.cam-review .net{max-width:100%}
+.cam-choices{align-items:center}.cam-choices span{color:var(--ink);font:550 14px var(--mono);min-width:72px;text-align:center}.cam-info .cam-choices button{color:var(--accent)}
 .cam-view[data-stage=adjust] .cam-guide{touch-action:none;pointer-events:auto;cursor:crosshair}
 .cam-flag{position:absolute;top:10px;left:10px;font-size:12px;font-weight:550;color:#f3f6fa;display:flex;gap:4px;align-items:center;background:#08111ecc;border-radius:20px;padding:5px 11px;pointer-events:none}
 .cam-view[data-stage=live] .cam-flag:before{content:'';width:7px;height:7px;background:#5ce1b0;border-radius:50%;margin-right:3px}
