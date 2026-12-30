@@ -4,7 +4,7 @@ import {offset} from '../src/core.js';
 // contains 1.4-second clips for the lens, the top, then two status messages.
 export function trackSpeech(){
  const start=AudioBufferSourceNode.prototype.start;
- window.speechLog=[];window.speakers=new Set();
+ window.speechLog=[];window.speechTimes=[];window.speakers=new Set();
  AudioBufferSourceNode.prototype.start=function(when,offset,duration){
   const result=start.apply(this,arguments);
   if(this.buffer?.duration>1){
@@ -12,6 +12,7 @@ export function trackSpeech(){
    const slot=Math.round(offset/1.4);
    const label=slot<12?'黄红蓝白橙绿'[slot%6]+(slot<6?'镜头':'上'):['扫描完成','请核对屏幕'][slot-12];
    window.speechLog.push(label);
+   window.speechTimes.push(when);
    window.speakers.add(this);
    this.addEventListener('ended',()=>window.speakers.delete(this));
   }

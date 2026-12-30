@@ -1,3 +1,4 @@
+import {installFeed,scanSix,released} from './webcam.mjs';
 import {launch,prepare,open,chromium,webkit,assert,click,shot,settled,state,apply,HOME,url} from './browser-utils.mjs';
 import {sampleFor,teach} from '../src/lessons.js';
 
@@ -11,10 +12,11 @@ for(const engine of [chromium,webkit]){
     assert.ok(notice&&notice.y>=0&&notice.y+notice.height<=600,'file preview without JavaScript must explain how to open the page');
     await shot(preview,'preview-'+engine.name());await preview.close();
     const {p,close}=await open(browser,390,820,true,async p=>{
-      await p.emulateMedia({reducedMotion:'reduce'});
+      await installFeed(p);await p.emulateMedia({reducedMotion:'reduce'});
       await p.addInitScript(()=>{
         const get=HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext=function(type,...args){return type==='webgl2'?null:get.call(this,type,...args)};
+        Object.defineProperty(HTMLVideoElement.prototype,'requestVideoFrameCallback',{value:undefined});
         Object.defineProperty(window,'localStorage',{get(){throw new DOMException('No storage','SecurityError')}});
         window.Worker=class{constructor(){throw new DOMException('No workers','SecurityError')}};
       });
@@ -30,11 +32,8 @@ for(const engine of [chromium,webkit]){
     await p.waitForSelector('dialog[open]');
     assert.equal(await p.locator('#app').getAttribute('data-busy'),'false','opening the formula chooser must pause playback');
     await click(p,'close');
-    await click(p,'physical');await click(p,'centers');
-    await p.selectOption('[data-center=U]','D');await p.selectOption('[data-center=F]','B');await click(p,'scan-back');
-    await click(p,'scan-more');
-    assert.match(await p.locator('dialog p').first().innerText(),/白心朝上、绿心朝你/);
-    await p.fill('#face-code',sampleFor(0));await click(p,'scan-load');await click(p,'validate');await click(p,'physical-fast');
+    await click(p,'physical');await scanSix(p,sampleFor(0));await released(p);
+    await p.waitForSelector('#app[data-mode=physical]');
     await settled(p);assert.equal(await state(p),sampleFor(0));
     assert.equal(await p.locator('.tokens button').count(),teach(sampleFor(0)).flatMap(b=>b.moves).length);
     await click(p,'speed');await click(p,'rate-4');
@@ -46,6 +45,6 @@ for(const engine of [chromium,webkit]){
     await click(p,'play');await p.waitForFunction(()=>document.querySelector('#app').dataset.busy==='false',null,{timeout:60000});
     assert.equal(await state(p),HOME);
     await close();
-    console.log(engine.name(),'offline reduced motion, storage + WebGL + Worker denied, menu pause, custom hold, block loop and full seven-stage playback OK');
+    console.log(engine.name(),'offline reduced motion, storage + WebGL + Worker denied, menu pause, camera fallback, block loop and full seven-stage playback OK');
   }finally{await browser.close()}
 }

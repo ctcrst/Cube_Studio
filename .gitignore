@@ -1,4 +1,5 @@
 node_modules/
 qa-output/
+/test-results/
 .DS_Store
 /CubeStudio.html

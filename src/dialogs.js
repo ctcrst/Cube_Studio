@@ -8,15 +8,17 @@ export function settingsPanel(s){
   modal('偏好设置',`<h3>魔方外观</h3><div class="skin-grid">${[['black','经典黑框'],['speed','竞速无贴纸'],['white','极简白框'],['clear','半透明']].map(([k,v])=>btn('skin-'+k,`<i class="skin ${k}"><b></b><b></b><b></b><b></b></i>${v}`,on(s.skin===k))).join('')}</div>
     <h3>渲染质量</h3><div class="segments">${entries([['auto','自适应'],['high','精细'],['low','省电']],'quality',s.quality)}</div>
     <div class="pref-list">${sw('light','浅色界面')}${sw('sound','转动音效')}${'vibrate' in navigator?sw('vibrate','触觉反馈'):''}${sw('focus','教学时淡化无关色块')}${sw('ghost','标出目标位置')}${sw('guide','显示转向箭头')}${sw('instant','立即完成打乱')}</div>
+    <h3>实体扫描</h3><div class="pref-list">${sw('scanVoice','语音提示魔方拿法')}${sw('scanLesson','扫完后用分步教学')}</div>
     ${rowItem('notation','转动记号与参考资料','',icon('BookOpen',17))}${rowItem('help','操作指南','',icon('CircleHelp',17))}
-    <p class="fine">Cube Studio · 三阶魔方离线版<br>在此浏览器本地保存设置、练习记录和实体复原进度。数据不会上传。</p>`,btn('close','完成','primary'));
+    <p class="fine">Cube Studio · 直接扫描版<br>在此浏览器本地保存设置、练习记录和实体复原进度。数据不会上传。</p>`,btn('close','完成','primary'));
 }
 export function helpDialog(keyboard=false){
   const keys=`<h3>键盘控制</h3><p><b>R L U D F B</b>　对应面顺时针<br><b>Shift + 字母</b>　逆时针<br><b>⌘ / Ctrl + Z</b>　撤销，加 Shift 重做<br><b>空格</b>　播放 / 暂停<br><b>←　→</b>　退后 / 前进一步<br><b>Esc</b>　关闭窗口或退出专注</p>`;
   modal(keyboard?'快捷键':'操作指南',keyboard?keys:`<h3>怎么转动？</h3>
     <p>在色块上横划或竖划，魔方会跟手转层。短划松手回弹，长划可转半圈。也可轻点色块，选转向或使用「快捷转动」。</p>
     <h3>怎么换角度？</h3><p>拖动空白或双指平移，双指捏合或用滚轮缩放。双击空白回到标准视角。点展开图上的面可以正对它。观察视角不会改变公式的正面。</p>
-    <h3>手里有一颗魔方？</h3><p>点「实体复原」，可以手动填色，也可以选「相机扫描」。语音和色卡会告诉你哪个中心朝镜头、哪个朝上。对齐九格，稳住等短音或绿色提示，再转动整颗魔方换面，不拧层。点「重听」再听一次，关「语音」只留短音，点喇叭全部静音。点小图可重扫，信息足够时自动求解。照片和语音都在本机处理，不用麦克风。</p>
+    <h3>手里有一颗魔方？</h3><p>点「实体扫描」并允许相机。画面出现约一秒后，按语音和色卡拿好魔方，如「蓝色中心朝镜头，黄色中心朝上」。让正面九格填满方框，稳住，听到短音再换面。只转整颗魔方，不拧层。需要补扫时，照提示再拍就好。</p>
+    <p>点「重听」再听一次，点喇叭静音。图像只在本机识别，不使用麦克风。默认用较少步骤跟转，也可以在偏好设置里开启分步教学。</p>
     <p>跟转时，单箭头转 90°，双箭头转半圈。按「核对」对比这一步转动前后的六面颜色。确认和实物一致，再点「下一步」。</p>
     <h3>怎么控制进度？</h3><p>点公式跳到该动作之前，拖进度条定位。长按上一步或下一步可连续倒放或快进。播放中可以暂停，再从同一角度继续。</p>${keys}`,btn('notation','记号说明','secondary')+btn('close','明白了','primary'));
 }
@@ -28,8 +30,8 @@ export function checkDialog(s,real,p,after=false){
     <div class="before-after"><div><small>转动前</small>${grid(s,move[0],false)}</div>${icon('ArrowRight')}<div><small>转动后</small>${grid(next,move[0],false)}</div></div>`:'';
   const guide=after?'小圆点标出变色的格子。与实物一致后，点下方按钮同步进度。':real?'中间从左至右是左、前、右、后面。实物不一致？先检查有没有多转或漏转一步。':'上方为顶面，下方为底面。中间依次是左、前、右、后面。点色面切换到正视角。';
   const buttons=after?btn('close','返回','secondary')+btn('next',p.pos+1===p.length?'确认已还原':'已对上，下一步','primary'):
-    (real?btn('edit-physical','校正颜色','secondary'):btn('view-reset','重置视角','secondary'))+btn('close','返回','primary');
-  modal(real?'核对六面':'六面展开图',`${tabs}<div class="centered">${hold(s)}</div><div class="net-large">${net(after?next:s,real?false:'view-',true,[],after?s:null)}</div>
+    (real?btn('rescan','重新扫描','secondary'):btn('view-reset','重置视角','secondary'))+btn('close','返回','primary');
+  modal(real?'核对六面':'六面展开图',`${tabs}<div class="centered">${hold(s)}</div><div class="net-large">${net(after?next:s,real?false:'view-',true,after?s:null)}</div>
     <p>${guide}</p>${hints}`,buttons,'review-dialog');
 }
 export function scrambleDialog(n,instant,hasSaved){

@@ -3,14 +3,18 @@ import assert from 'node:assert/strict';
 import {HOME} from '../src/core.js';
 import {History} from '../src/tape.js';
 import {store} from '../src/ui.js';
-import {restored,saveFree,loadScores} from '../src/session.js';
-import {PhysicalInput} from '../src/physical.js';
-import {blankFaces} from '../src/scan.js';
+import {restored,saveFree,loadScores,getSettings} from '../src/session.js';
+import {savedPhysical} from '../src/physical.js';
 
-test('malformed draft values must not prevent startup',t=>{
-  for(const state of [{toString:null},[HOME],23,false]){
-    t.mock.method(store,'load',()=>({face:'F',color:'F',state}));
-    assert.equal(new PhysicalInput().d.state,blankFaces());
+test('ignore obsolete drafts and malformed resume positions, but keep the old chimes-only setting',t=>{
+  for(const start of [{toString:null},[HOME],23,false]){
+    t.mock.method(store,'load',key=>{
+      assert.notEqual(key,'draft');
+      return key==='physical'?{start}:key==='scanVoice'?false:{};
+    });
+    assert.equal(savedPhysical(),null);
+    assert.equal(getSettings().scanVoice,false);
+    assert.equal(getSettings().scanLesson,false);
     t.mock.restoreAll();
   }
 });

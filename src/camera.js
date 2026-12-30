@@ -1,345 +1,228 @@
-import {FACES,NAMES,COLORS,PALETTE,center,topFace,offset} from './core.js';
-import {blankFaces,validate,completeScan,scanCandidates,repairOrientations} from './scan.js';
-import {template,convex} from './grid-fit.js';
-import {readFrame,orient,mergeFaces,Stability} from './vision.js';
+import {COLORS,PALETTE,topFace} from './core.js';
+import {template} from './grid-fit.js';
+import {DirectScan} from './direct-scan.js';
 import {drawGuide} from './scan-preview.js';
-import {$,btn,ib,icon,modal,grid,tag,net,toast,store} from './ui.js';
-import {prepareSound} from './session.js';
-import {speakHold,speakComplete,speakReview,stopVoice} from './scan-voice.js';
+import {$,btn,ib,icon,modal,close,store} from './ui.js';
+import {warmVoice,speakHold,speakComplete,speaking,stopVoice} from './scan-voice.js';
 
-const order='FRBLUD',side=480;
+const side=480;
 let audible=store.load('scanSound',true)!==false;
-let voice=store.load('scanVoice',true)!==false;
 const stop=stream=>stream?.getTracks().forEach(t=>t.stop());
-const localImage=async file=>{
-  if(!/^image\/(?:jpe?g|png|webp|avif|heic|heif|bmp)$/i.test(file.type)||file.size>32*1024*1024)throw Error('format');
-  const img=new Image(),url=URL.createObjectURL(file);
-  try{
-    img.src=url;await img.decode();
-    if(!img.naturalWidth||!img.naturalHeight)throw Error('size');
-    return img;
-  }finally{URL.revokeObjectURL(url)}
-};
 
-// Scans are a separate transaction: backing out never replaces the painted
-// draft. Only accepted facelets (not images or device IDs) leave this dialog.
-export function openCamera(scheme,finish){
-  modal('相机扫描',`<div class="cam-layout">
-    <div class="cam-slot"><div class="cam-view" data-stage="idle">
+// Open only on an explicit tap. The scan owns the stream until it either
+// yields a validated state or closes; frames never leave this dialog.
+export function openCamera(voice,record,finish){
+  const resume=record&&record.pos<record.moves.length?
+    btn('resume',`${icon('History',16)} 继续上次复原 · ${record.pos}/${record.moves.length} 步 ${icon('ChevronRight',16)}`,'link cam-resume'):'';
+  modal('实体扫描',`<div class="cam-layout">
+    <div class="cam-prompt">
+      <div class="cam-progress"><span class="cam-count"></span><span class="cam-steps" aria-hidden="true">${'<i></i>'.repeat(6)}</span></div>
+      <div class="cam-hold" role="status" aria-atomic="true"></div>
+    </div>
+    <div class="cam-view" data-stage="request">
       <video playsinline muted autoplay aria-hidden="true"></video>
-      <canvas class="cam-photo" width="${side}" height="${side}" aria-hidden="true"></canvas>
-      <canvas class="cam-guide" width="720" height="720" aria-label="对齐魔方格线，定格后可拖动蓝色圆点调整"></canvas>
-      <div class="cam-review"></div><div class="cam-flag"></div>
-    </div></div>
+      <canvas class="cam-guide" width="720" height="720" aria-label="魔方九格取景框"></canvas>
+      <div class="cam-connect">${icon('Camera',32)}<span class="cam-error" role="status"></span>
+        ${btn('cam-retry','重新开启相机','primary','','hidden')}</div>
+    </div>
     <div class="cam-info">
-      <div class="segments cam-choices" hidden>${btn('cam-prev',icon('ChevronLeft',16)+'上一种')}<span role="status"></span>${btn('cam-next','下一种'+icon('ChevronRight',16))}</div>
-      <div class="cam-instruction" role="status" aria-atomic="true"><b></b><div class="cam-hold"></div></div>
       <div class="cam-note" role="status"></div>
-      <div class="cam-faces"></div>
-      <div class="row cam-options"><label>扫齐后<select id="cam-method" aria-label="扫齐后的解法"><option value="quick">少步跟转</option><option value="lesson">分步教学</option></select></label>
-        ${btn('cam-voice','语音<i aria-hidden="true"></i>','link cam-voice','自动语音提示','role="switch"')}
-        <div class="cam-tools" hidden>${ib('cam-retake','Camera','重新拍摄')}${ib('cam-rotate','RotateCw','照片顺转 90°')}${ib('cam-reset','RefreshCcw','重置角点')}</div>
-        ${btn('cam-edit','手动补色','link')}${btn('cam-again','重扫六面','link')}</div>
-      <small class="cam-privacy">${icon('Lock',13)} 图像只在本机识别，不上传、不保存</small>
-      <input type="file" hidden multiple accept="image/*" aria-label="从相册选择魔方照片">
-    </div></div>`,
-    `${btn('cam-back',icon('ChevronLeft',15)+'返回填色','link')}${btn('cam-album',icon('ImagePlus',17)+'相册','secondary')}${btn('cam-main','','primary')}`,
-    'camera-dialog',false,'<span class="cam-count"></span>'+
-      btn('cam-repeat',icon('RotateCcw',15)+'重听','link cam-repeat','重听当前拿法')+ib('cam-sound','Volume2','扫描声音'));
+      <div class="cam-rule"></div>
+      ${resume}
+      <small class="cam-privacy">${icon('Lock',13)} 画面只在本机识别，不保存、不上传</small>
+    </div>
+  </div>`,'','camera-dialog',false,
+    btn('cam-repeat',icon('RotateCcw',16)+'重听','link cam-repeat','重听当前提示','hidden')+ib('cam-sound','Volume2','扫描声音'));
   const dialog=$('#popup'),view=$('.cam-view'),video=view.querySelector('video'),overlay=$('.cam-guide');
-  const photo=$('.cam-photo'),ctx=photo.getContext('2d',{willReadFrequently:true}),input=dialog.querySelector('input');
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=side;
+  let ctx,guide;
   const button=name=>dialog.querySelector(`[data-action="cam-${name}"]`);
-  const listeners=new AbortController(),events={signal:listeners.signal},gate=new Stability();
-  const base=blankFaces(scheme),faces={};
-  const count=()=>Object.keys(faces).length,missing=()=>[...order].find(f=>!faces[f]);
-  const color=f=>center(scheme,f),name=f=>COLORS[color(f)]+'色中心';
-  let target='F',stage='idle',epoch=0,timer=0,watchdog=0,lastTime=-1;
-  let frame=null,result=null,drag=null,pending=[];
-  let choices=[],choice=0,lastFace='',cueUntil=0;
+  const listeners=new AbortController(),events={signal:listeners.signal},scan=new DirectScan();
+  let epoch=0,timer,frameHandle,watchdog,lastRead=0,cueUntil=0;
+  let lastFrame=0,advances=0,lastSample=null;
+  let ownedStream=null,opening=false,firstTimer,firstDue=Infinity;
   const active=()=>!events.signal.aborted&&dialog.open&&view.isConnected;
-  const live=id=>active()&&id===epoch;
-  const showingHold=()=>stage==='live'||stage==='idle';
-  function sayHold(event){
-    if(audible&&showingHold())speakHold(color(target),color(topFace[target]),{
-      voice:voice||event==='repeat',accepted:event==='next'
-    });
+  const live=id=>id===epoch&&active();
+  function cancelOpening(){
+    clearTimeout(firstTimer);firstTimer=undefined;opening=false;
+  }
+  function say(accepted=false,repeat=false){
+    if(!audible||view.dataset.stage!=='live')return;
+    // Replay and unmute share the first frame's deadline; neither starts
+    // a second countdown. Silent scans and confirmation tones don't wait.
+    const wait=firstDue-performance.now();
+    if((voice||repeat)&&wait>0){
+      opening=true;
+      if(firstDue!==Infinity&&firstTimer==null){
+        const id=epoch;
+        firstTimer=setTimeout(()=>{
+          if(!live(id)||!opening)return;
+          firstTimer=undefined;say(false,true);
+        },Math.ceil(wait));
+      }
+      return;
+    }
+    cancelOpening();
+    speakHold(scan.target,topFace[scan.target],{voice:voice||repeat,accepted});
   }
   function soundButtons(){
     const el=button('sound');
     el.innerHTML=icon(audible?'Volume2':'VolumeX',21);
     el.setAttribute('aria-pressed',audible);
-    el.title=audible?'关闭所有扫描声音':'开启扫描声音';
-    button('voice').setAttribute('aria-checked',audible&&voice);
+    el.title=audible?'关闭扫描声音':'开启扫描声音';
     button('repeat').disabled=!audible;
+    $('.cam-rule').textContent=(audible?'听到短音':'等提示')+'再换面，只转整颗魔方，不拧层。';
   }
-  function parsed(){
-    return orient(stage==='adjust'?result.view:result.automatic||result.view,scheme,target);
-  }
-  function note(text,warn=false,success=false){
-    const el=$('.cam-note');if(el.textContent!==text)el.textContent=text;
-    el.classList.toggle('warn',warn);el.classList.toggle('success',success);
+  function note(text,success=false){
+    const el=$('.cam-note');
+    if(el.textContent!==text)el.textContent=text;
     view.classList.toggle('captured',success);
-    if(!success)lastFace='';
-    if(stage==='live'||stage==='idle'){
-      const flag=$('.cam-flag'),face=`${faces[target]?'重扫':''}${NAMES[target]}面`;
-      const label=success&&stage==='live'?'请换面 · 只转整颗魔方':`${face} · ${stage==='live'?'自动识别':'拿法示意'}`;
-      if(flag.textContent!==label)flag.textContent=label;
-    }
+    el.classList.toggle('success',success);
+  }
+  const axis=(f,symbol,label)=>`<strong style="--swatch:${PALETTE[f]}"><i aria-hidden="true"></i><span>${COLORS[f]}色中心<small>${icon(symbol,15)}${label}</small></span></strong>`;
+  function prompt(){
+    $('.cam-count').textContent=scan.retry?'请补扫这一面':`已扫 ${scan.count} / 6 面`;
+    $('.cam-steps').querySelectorAll('i').forEach((el,i)=>el.classList.toggle('done',i<scan.count));
+    $('.cam-hold').innerHTML=axis(scan.target,'Camera','朝镜头')+axis(topFace[scan.target],'ArrowUp','朝上');
+    if(guide)drawGuide(guide,template());
+  }
+  function stage(next,message=''){
+    view.dataset.stage=next;
+    button('retry').hidden=next!=='idle';button('repeat').hidden=next!=='live';
+    $('.cam-error').textContent=message;
+    prompt();note(next==='live'?'九格完整入框，稳住就会自动扫描':'');
   }
   function halt(){
-    stopVoice();epoch++;clearTimeout(timer);clearTimeout(watchdog);gate.reset();lastTime=-1;drag=null;
-    stop(video.srcObject);video.srcObject=null;
+    epoch++;clearTimeout(timer);clearTimeout(watchdog);cancelOpening();firstDue=Infinity;
+    stop(ownedStream);ownedStream=null;
+    if(frameHandle!=null)video.cancelVideoFrameCallback?.(frameHandle);
+    frameHandle=null;stopVoice();
+    scan.pause();lastSample=null;lastFrame=advances=lastRead=cueUntil=0;
+    if(video.srcObject)video.srcObject=null;
+    ctx?.clearRect(0,0,side,side);ctx=guide=null;
   }
-  function cleanup(){
-    listeners.abort();halt();input.value='';frame=result=null;pending=[];
-    ctx.clearRect(0,0,side,side);overlay.getContext('2d').clearRect(0,0,720,720);
-  }
-  function leave(method,accepted=faces){
-    const mode=method==='solve'?$('#cam-method').value:method;
-    cleanup();
-    if(audible&&method==='solve')speakComplete(voice);
-    finish(mode?accepted:null,mode);
-  }
-  const axis=(face,symbol,label)=>`<div class="cam-axis" style="--swatch:${PALETTE[color(face)]}">
-    <i aria-hidden="true"></i><div><strong>${name(face)}</strong><span>${icon(symbol,16)}${label}</span></div></div>`;
-  function dashboard(){
-    const choosing=stage==='choose',review=stage==='problem'||choosing;
-    const state=choosing?choices[choice].state:mergeFaces(base,faces);
-    $('.cam-count').textContent=`已扫 ${count()} / 6 面`;
-    $('.cam-choices').hidden=!choosing;
-    const show=(f,text)=>tag(color(f),name(f)+text);
-    const title=$('.cam-instruction b'),hold=$('.cam-hold');
-    if(choosing){
-      title.textContent=`有 ${choices.length} 种拼法，请对照实物选择`;
-      hold.innerHTML=show('U','在上')+show('F','朝你');
-      $('.cam-choices span').textContent=`${choice+1} / ${choices.length}`;
-      const common=[...state].map((c,i)=>choices.every(p=>p.state[i]===c)?c:'?');
-      $('.cam-review').innerHTML=net(state,false,false,[],common);
-    }else if(review){
-      title.textContent='请核对识别结果';hold.textContent='点下方小图重扫，也可以手动改色';
-    }else{
-      title.textContent='';
-      hold.innerHTML=axis(target,'Camera','朝向镜头')+axis(topFace[target],'ArrowUp','朝上');
+  function cleanup(){listeners.abort();halt();scan.reset()}
+  function idle(message){halt();stage('idle',message)}
+  function display(frame,now){
+    // Start the delay on the first readable image, not on permission or play().
+    // Observe the cube immediately but don't skip a pre-positioned first face.
+    if(firstDue===Infinity){
+      firstDue=performance.now()+1000;
+      if(opening)say(false,true);
     }
-    $('.cam-faces').innerHTML=[...order].map(f=>{
-      const selected=!review&&target===f;
-      return btn('cam-face-'+f,`${grid(state,f,false)}<span>${NAMES[f]}${faces[f]?icon('Check',12):''}</span>`,
-        (selected?'active ':'')+(faces[f]?'done':''),`${faces[f]?'重扫':'扫描'}${NAMES[f]}面 · ${name(f)}`,stage==='loading'?'disabled':'');
-    }).join('');
-    button('edit').disabled=!count();button('edit').hidden=review||stage==='adjust';
-    button('again').hidden=!review;$('.cam-tools').hidden=stage!=='adjust';
-  }
-  function screen(next,options=[]){
-    stage=view.dataset.stage=next;
-    choices=options;choice=0;
-    const main=button('main');
-    main.disabled=next==='request'||next==='loading';
-    main.innerHTML={live:icon('ScanLine',17)+'定格调整',request:'连接中…',loading:'识别中…',
-      idle:icon('Camera',17)+'开启相机',adjust:icon('Check',17)+'使用这张',problem:'手动改色',choose:'确认并复原'}[next];
-    button('album').hidden=next==='problem'||next==='choose';
-    button('repeat').hidden=!showingHold();
-    button('voice').hidden=next==='adjust';
-    $('.cam-flag').textContent={request:'等待授权',loading:'照片',problem:'核对颜色',choose:'核对朝向'}[next]||'';
-    $('.cam-review').replaceChildren();
-    dashboard();
-  }
-  function guide(){
-    frame=result=null;drag=null;gate.reset();ctx.clearRect(0,0,side,side);
-    drawGuide(overlay,template(),color(target));
-  }
-  function idle(text){halt();screen('idle');guide();note(text)}
-  function useState(state,message){
-    const accepted=Object.fromEntries([...order].map(f=>[f,state.slice(offset(f),offset(f)+9)]));
-    leave('solve',accepted);if(message)toast(message,4500);
-    return true;
-  }
-  function accept(part,morePhotos=false){
-    const captured=target;
-    faces[captured]=part.view;
-    const state=mergeFaces(base,faces);
-    if(count()===5&&!morePhotos){
-      const completed=completeScan(state,Object.keys(faces));
-      if(completed){
-        const face=missing(),what=face==='D'?'底面':NAMES[face]+'面';
-        const rolled=[...state].some((c,i)=>c!=='?'&&c!==completed[i]);
-        return useState(completed,`已${rolled?'对齐照片并':''}推算出${what}，请核对实物。`);
-      }
+    const {captured,state,good,result,reason,restart}=scan.read(frame,now,!opening&&!speaking());
+    if(restart){scan.reset();idle('六面仍对不上。请避开反光，重新扫描。');return}
+    if(state){
+      cleanup();close();if(audible)speakComplete(voice);
+      finish(state);return;
     }
-    if(count()===6){
-      const check=validate(state);
-      if(check.ok){leave('solve');return true}
-      const partial=check.code==='blank',maxChoices=12;
-      const repairs=partial?scanCandidates(state,FACES,maxChoices+1).map(state=>({state})):repairOrientations(state);
-      if(repairs.length===1){
-        const {state:aligned,changes}=repairs[0];
-        if(partial)return useState(aligned,'已推算出不清晰的色格，请核对实物。');
-        return useState(aligned,`已对齐 ${changes.length} 张照片的方向，未改色。请核对实物。`);
-      }
-      halt();guide();if(audible&&voice)speakReview();
-      if(repairs.length&&(!partial||repairs.length<=maxChoices)){
-        screen('choose',repairs);
-        note(partial?'已推算不清晰的色格，圆点标出不同处。':'圆点标出不同的格子，不用拧魔方。');return true;
-      }
-      screen('problem');$('.cam-review').innerHTML=net(state,'cam-face-',false,check.bad);
-      if(check.bad.length)$('.cam-flag').textContent='核对圆点处';
-      note(check.message,true);return true;
+    if(captured){
+      prompt();cueUntil=now+1450;
+      note(reason||'已扫好，请换面',!scan.retry);
+      say(scan.target!==captured);return;
     }
-    target=missing();
-    if(stage!=='live')screen('idle');else dashboard();
-    guide();
-    if(!morePhotos){
-      lastFace=captured;cueUntil=performance.now()+1400;
-      note(`${NAMES[captured]}面已扫好，换${name(target)}朝镜头`,false,true);
-      sayHold('next');
-    }
-    return false;
-  }
-  function displayFrame(){
-    const part=parsed();
     const fitted=result.fit>=.45;
-    if(stage==='adjust'){
-      drawGuide(overlay,result.points,color(target),result,true);
-      button('main').disabled=!part.ok||!convex(result.points);
-      const hint=result.view.includes('?')?'拖蓝点对齐格线，问号格可稍后手动补色。':'拖动蓝点对齐四角，核对每格圆点的颜色。';
-      note(part.reason||hint,!part.ok);
-      return;
-    }
-    if(fitted)drawGuide(overlay,result.points,color(target),result);
-    else drawGuide(overlay,template(),color(target));
-    const good=result.automatic&&part.ok,now=performance.now();
-    if(gate.accept(good?part.view:null,now)){accept(part);return}
-    // Don't let the next frame erase confirmation while the user turns the cube.
-    if(lastFace&&!good&&(now<cueUntil||(fitted&&result.view[4]===color(lastFace))))return;
-    note(good?'对齐了，保持不动…':result.reason||part.reason);
+    drawGuide(guide,fitted?result.points:template(),good);
+    if(!good&&cueUntil&&(now<cueUntil||(fitted&&result.view[4]===scan.previous)))return;
+    cueUntil=0;
+    note(good?'对齐了，请稳住…':!fitted?'请把一面正对镜头，填满方框':reason);
   }
-  // Successful play() does not guarantee that new frames keep arriving.
   function expectFrame(id){
     clearTimeout(watchdog);
-    watchdog=setTimeout(()=>{if(live(id))idle('相机预览超时，请重新开启或从相册选择。')},8000);
+    watchdog=setTimeout(()=>{if(live(id))idle('相机预览超时，请重新开启。')},8000);
   }
-  function tick(id){
-    if(!live(id))return;
-    const {videoWidth:w,videoHeight:h,currentTime:t}=video;
-    if(w&&h&&video.readyState>=2&&t!==lastTime){
-      lastTime=t;expectFrame(id);
-      try{
-        const n=Math.min(w,h);
-        ctx.drawImage(video,(w-n)/2,(h-n)/2,n,n,0,0,side,side);
-        frame=ctx.getImageData(0,0,side,side);result=readFrame(frame);displayFrame();
-      }catch{idle('相机画面不可用，请重新开启或从相册选取。');return}
+  function frameCount(){
+    // A MediaStream's clock may advance even while the video is frozen.
+    try{
+      const q=video.getVideoPlaybackQuality?.();
+      return (q?.totalVideoFrames-(q?.droppedVideoFrames||0))||video.mozPresentedFrames||0;
+    }catch{return 0}
+  }
+  function nextFrame(id){
+    if(video.requestVideoFrameCallback)frameHandle=video.requestVideoFrameCallback((_,info)=>tick(id,info.presentedFrames));
+    else timer=setTimeout(()=>tick(id,frameCount()),60);
+  }
+  function freshFrame(sample,count){
+    if(!Number.isSafeInteger(count)||count<0)count=0;
+    const changed=sample!==lastSample,forward=lastFrame>0&&count>lastFrame;
+    // Rebase on every rewind. Identical images need consecutive advances,
+    // not an oscillating counter, and cannot build a hold across rewinds.
+    if(count<lastFrame){
+      if(!changed&&advances>=2)scan.gate.reset();
+      advances=0;
     }
-    if(live(id))timer=setTimeout(()=>tick(id),125);
+    if(forward)advances++;
+    lastFrame=count;lastSample=sample;
+    return changed||(forward&&advances>=2);
+  }
+  function tick(id,count){
+    if(!live(id))return;
+    const {videoWidth:w,videoHeight:h}=video,now=performance.now();
+    if(w&&h&&video.readyState>=2&&now-lastRead>=100){
+      lastRead=now;
+      const n=Math.min(w,h);
+      let frame;
+      try{
+        ctx.drawImage(video,(w-n)/2,(h-n)/2,n,n,0,0,side,side);
+        frame=ctx.getImageData(0,0,side,side);
+      }catch{idle('相机画面不可用，请重新开启。');return}
+      // A presentation counter can disappear, reset or stall mid-stream.
+      // Compare even the last counted image, so losing the counter cannot
+      // turn a frozen image into a new sample. Never retain the pixels.
+      let sample=0;
+      for(let i=0;i<frame.data.length;i+=4*257){
+        sample=Math.imul(sample,31)+(frame.data[i]<<16)+(frame.data[i+1]<<8)+frame.data[i+2];
+      }
+      if(freshFrame(sample,count)){expectFrame(id);display(frame,now)}
+    }
+    if(live(id))nextFrame(id);
   }
   async function start(){
-    prepareSound({sound:audible});
-    pending=[];halt();screen('request');guide();note('请允许使用摄像头，也可以直接选择照片。');
-    const id=epoch;
+    halt();
+    // Some browsers cannot allocate another canvas under memory pressure.
+    // Check both before requesting permission, and acquire them again on retry.
     try{
-      if(!navigator.mediaDevices?.getUserMedia){idle('此处不能调用相机，请用 HTTPS 打开或从相册选择。');return}
+      ctx=canvas.getContext('2d',{willReadFrequently:true});
+      guide=overlay.getContext('2d');
+    }catch{ctx=guide=null}
+    if(!ctx||!guide){idle('无法显示取景框，请关闭其他页面后重试。');return}
+    if(audible)warmVoice(voice);
+    stage('request','请允许使用摄像头');
+    const id=epoch;
+    if(!navigator.mediaDevices?.getUserMedia){idle('请在系统浏览器中用 HTTPS 打开此页。');return}
+    try{
       const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960}},audio:false});
       if(!live(id)){stop(stream);return}
+      // Even a failed attachment leaves us responsible for stopping the camera.
+      ownedStream=stream;
       video.srcObject=stream;video.muted=true;
-      stream.getVideoTracks()[0].addEventListener('ended',()=>{if(live(id))idle('相机已断开，可重新开启或从相册选择。')},events);
+      stream.getVideoTracks()[0].addEventListener('ended',()=>{if(live(id))idle('相机已断开。')},events);
       expectFrame(id);
-      await video.play();if(!live(id))return;
-      screen('live');note('对齐九格，稳住后自动识别。换面只转整颗。');sayHold();tick(id);
+      await video.play();
     }catch(e){
-      if(live(id))idle(e.name==='NotAllowedError'?'未获相机权限，可从相册选择或返回手动填色。':'相机不可用，请检查权限或从相册选择照片。');
+      if(live(id))idle(e.name==='NotAllowedError'?'请在浏览器的网站权限中允许使用相机。':'相机不可用，请检查是否被其他应用占用。');
+      return;
     }
-  }
-  function adjust(points){
-    result=readFrame(frame,points,!points);displayFrame();
-  }
-  async function album(files){
-    if(!files.length)return;
-    pending=[];halt();const id=epoch;
-    for(const [i,file] of files.entries()){
-      screen('loading');note('在本机识别照片…');
-      try{
-        const img=await localImage(file);if(!live(id))return;
-        const scale=side/Math.max(img.naturalWidth,img.naturalHeight),w=img.naturalWidth*scale,h=img.naturalHeight*scale;
-        ctx.fillStyle='#111820';ctx.fillRect(0,0,side,side);ctx.drawImage(img,(side-w)/2,(side-h)/2,w,h);
-        frame=ctx.getImageData(0,0,side,side);result=readFrame(frame,null,true);
-      }catch{if(live(id))idle('照片无法读取，请换一张清晰的 JPG 或 PNG（小于 32 MB）。');return}
-      const part=parsed();
-      if(!result.automatic||!part.ok){
-        pending=files.slice(i+1);screen('adjust');displayFrame();return;
-      }
-      if(accept(part,i+1<files.length))return;
-    }
-  }
-  function select(face){
-    if(stage==='loading')return;
-    target=face;
-    if(stage==='adjust'&&frame){dashboard();adjust();return}
-    if(stage==='problem'||stage==='choose')screen('idle');
-    dashboard();guide();note('按中心色摆好，换面只转整颗，不拧层。');sayHold();
+    if(live(id)){stage('live');opening=audible&&voice;nextFrame(id)}
   }
   dialog.addEventListener('click',e=>{
     const action=e.target.closest('[data-action]')?.dataset.action;
-    if(!action?.startsWith('cam-'))return;
+    if(action==='close'){cleanup();return}
+    if(action!=='resume'&&!action?.startsWith('cam-'))return;
     e.stopPropagation();
-    if(action==='cam-back')leave();
-    else if(action==='cam-repeat')sayHold('repeat');
-    else if(action==='cam-sound'||action==='cam-voice'){
-      if(action==='cam-sound')audible=!audible;
-      else{
-        voice=!(audible&&voice);audible=true;
-        store.save('scanVoice',voice);
-      }
-      store.save('scanSound',audible);soundButtons();
-      if(audible&&voice&&showingHold())sayHold();
-      else{stopVoice();prepareSound({sound:audible})}
-    }
-    else if(action==='cam-edit')leave('manual');
-    else if(stage==='choose'&&(action==='cam-next'||action==='cam-prev')){
-      choice=(choice+(action==='cam-next'?1:-1)+choices.length)%choices.length;
-      dashboard();
-    }
-    else if(action==='cam-again'){
-      for(const f of order)delete faces[f];
-      target='F';idle('请重新对准前面，或从相册选择照片。');sayHold();
-    }
-    else if(action==='cam-album'){
-      prepareSound({sound:audible});
-      if(stage==='live'||stage==='request')idle('选择照片后会在本机识别。');
-      else stopVoice();
-      input.click();
-    }else if(action==='cam-main'){
-      if(stage==='idle')start();
-      else if(stage==='choose')useState(choices[choice].state);
-      else if(stage==='live'&&frame){halt();screen('adjust');displayFrame()}
-      else if(stage==='adjust'&&parsed().ok){
-        const rest=pending;pending=[];
-        if(!accept(parsed(),rest.length>0)&&rest.length)album(rest);
-      }else if(stage==='problem')leave('manual');
-    }else if(action==='cam-retake')start();
-    else if(action.startsWith('cam-face-'))select(action.at(-1));
-    else if(action==='cam-reset')adjust(template());
-    else if(action==='cam-rotate'){
-      ctx.save();ctx.translate(side,0);ctx.rotate(Math.PI/2);ctx.drawImage(photo,0,0);ctx.restore();
-      frame=ctx.getImageData(0,0,side,side);adjust();
+    if(action==='resume'){cleanup();close();finish(null,record)}
+    else if(action==='cam-repeat'&&audible){
+      if(performance.now()<firstDue)warmVoice(true);
+      say(false,true);
+    }else if(action==='cam-retry'&&view.dataset.stage==='idle')start();
+    else if(action==='cam-sound'){
+      audible=!audible;store.save('scanSound',audible);soundButtons();
+      if(audible){warmVoice(voice);say()}else{cancelOpening();stopVoice()}
     }
   },events);
-  input.addEventListener('change',()=>{const files=[...input.files];input.value='';album(files)},events);
-  const position=e=>{
-    const r=overlay.getBoundingClientRect();return [(e.clientX-r.x)/r.width,(e.clientY-r.y)/r.height].map(v=>Math.max(0,Math.min(1,v)));
-  };
-  overlay.addEventListener('pointerdown',e=>{
-    if(stage!=='adjust'||!e.isPrimary)return;
-    const [x,y]=position(e),d=result.points.map(([u,v])=>Math.hypot(x-u,y-v)),dist=Math.min(...d);
-    if(dist*overlay.clientWidth>28)return;
-    overlay.setPointerCapture(e.pointerId);drag={index:d.indexOf(dist),id:e.pointerId};
-  },events);
-  overlay.addEventListener('pointermove',e=>{
-    if(e.pointerId!==drag?.id)return;
-    const points=result.points.slice();points[drag.index]=position(e);
-    if(convex(points))adjust(points);
-  },events);
-  overlay.addEventListener('lostpointercapture',e=>{if(e.pointerId===drag?.id)drag=null},events);
   dialog.addEventListener('close',()=>{if(!active())cleanup()},events);
   dialog.addEventListener('cancel',cleanup,events);
-  function suspend(){if(active()&&['request','live'].includes(stage))idle('已暂停相机，点「开启相机」继续。')}
+  function suspend(){if(active()&&view.dataset.stage!=='idle')idle('相机已暂停，重新开启即可继续。')}
   document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend()},events);
   window.addEventListener('pagehide',suspend,events);
   soundButtons();start();

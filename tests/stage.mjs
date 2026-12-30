@@ -1,9 +1,9 @@
 import {chromium} from 'playwright';
-import {launch} from './browser-utils.mjs';
+import {launch,dir} from './browser-utils.mjs';
 import {build} from 'esbuild';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
-await mkdir('qa-output',{recursive:true});
+await mkdir(dir,{recursive:true});
 const js=(await build({stdin:{contents:`
  import {CubeView} from './src/view.js';
  import {HOME,apply,parse,turn} from './src/core.js';
@@ -29,7 +29,7 @@ try{
   assert.deepEqual(errors,[]);
   assert.equal(await page.evaluate(()=>!!view.renderer),!fallback);
   if(!fallback)assert.equal(await page.evaluate(()=>view.renderer.info.render.calls),2);
-  await page.screenshot({path:`qa-output/model-${fallback?'canvas':'webgl'}.png`});
+  await page.screenshot({path:`${dir}/model-${fallback?'canvas':'webgl'}.png`});
   const colors=await page.evaluate(()=>{
     const sample=()=>{
       view.render();const [x,y]=view.cellXY(22).map(Math.round);
@@ -41,7 +41,7 @@ try{
   });
   assert.ok(colors[0][2]-colors[1][2]>45,'unrelated blue center should dim with the focus hint on');
   await page.evaluate(()=>{view.draw(view.state,'U',.5);view.render()});
-  await page.screenshot({path:`qa-output/turn-${fallback?'canvas':'webgl'}.png`});
+  await page.screenshot({path:`${dir}/turn-${fallback?'canvas':'webgl'}.png`});
   await page.evaluate(()=>view.draw(view.state));
   const [x,y]=await page.evaluate(()=>view.cellXY(23));
   await page.mouse.click(x,y);
@@ -50,7 +50,7 @@ try{
   assert.deepEqual(await page.evaluate(()=>moves),['R']);
   await page.evaluate(()=>view.guide({move:"R'",target:'DR',focus:true,ghost:true}));
   await page.waitForTimeout(200);
-  await page.screenshot({path:`qa-output/model-guide-${fallback?'canvas':'webgl'}.png`});
+  await page.screenshot({path:`${dir}/model-guide-${fallback?'canvas':'webgl'}.png`});
   // Check where the actual cue lands, not merely the algebraic direction.
   const arrows=await page.evaluate(()=>{
     const c=view.cue,moveTo=c.moveTo,results=[];
@@ -70,7 +70,7 @@ try{
     assert.ok(a.start<10&&a.end<10,`on the front face the arrow must match the hand cue ${JSON.stringify(a)}`);
     assert.equal(a.heads,a.move.endsWith('2')?2:1);
   }
-  await page.screenshot({path:`qa-output/hand-guide-${fallback?'canvas':'webgl'}.png`});
+  await page.screenshot({path:`${dir}/hand-guide-${fallback?'canvas':'webgl'}.png`});
   const alpha=await page.evaluate(()=>{
     // ResizeObserver runs after animation callbacks, just before compositing.
     // The resized backing store must already contain a frame when it returns.

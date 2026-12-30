@@ -1,3 +1,5 @@
+import {quickSolve} from '../src/quick.js';
+import {restoredPhysical} from './webcam.mjs';
 import {launch,prepare,open,chromium,webkit,assert,click,shot,checkFit,state,settled,apply,parse,HOME} from './browser-utils.mjs';
 import {COLORS,turn,isSolved,center} from '../src/core.js';
 import {sampleFor} from '../src/lessons.js';
@@ -52,9 +54,7 @@ for(const engine of [chromium,webkit]){
     }
     assert.equal(await state(p),HOME);
     const altered=apply(start,parse('S M',true));
-    await click(p,'physical');await click(p,'scan-more');
-    await p.fill('#face-code','红蓝');await click(p,'scan-load');assert.ok(await p.locator('#code-warning').innerText());
-    await p.fill('#face-code',[...altered].map(k=>COLORS[k]).join(''));await click(p,'scan-load');await click(p,'validate');await click(p,'physical-fast');
+    await restoredPhysical(p,altered,quickSolve(altered));
     await p.waitForSelector('.real',{timeout:42000});assert.equal(await state(p),altered);
     const short=await getMoves(p);assert.ok(isSolved(apply(altered,short))&&short.length<=30);
     for(const [width,height] of [[344,760],[360,650],[393,852],[430,932],[720,816],[883,768],[844,390],[1366,768]]){

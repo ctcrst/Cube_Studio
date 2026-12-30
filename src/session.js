@@ -5,10 +5,11 @@ import {store} from './ui.js';
 
 const historyLimit=12000;
 const actions=(a,limit=historyLimit)=>Array.isArray(a)&&a.length<=limit&&a.every(m=>typeof m==='string'&&/^[URFDLBMES][2']?$/.test(m));
-export const prefs={skin:'black',quality:'auto',light:false,sound:false,vibrate:false,focus:false,ghost:true,guide:true,instant:false,speed:1,length:15};
+export const prefs={skin:'black',quality:'auto',light:false,sound:false,scanVoice:true,scanLesson:false,vibrate:false,focus:false,ghost:true,guide:true,instant:false,speed:1,length:15};
 export function getSettings(){
   const saved=store.load('prefs',{}),data={...prefs};
   for(const k of Object.keys(data)) if(typeof data[k]==='boolean'&&typeof saved[k]==='boolean') data[k]=saved[k];
+  if(typeof saved.scanVoice!=='boolean')data.scanVoice=store.load('scanVoice',true)!==false;
   if(['black','white','clear','speed'].includes(saved.skin))data.skin=saved.skin;
   if(['auto','high','low'].includes(saved.quality))data.quality=saved.quality;
   if(Number.isInteger(saved.length)&&saved.length>0&&saved.length<=250)data.length=saved.length;

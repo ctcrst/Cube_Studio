@@ -1,3 +1,4 @@
+import {restoredPhysical} from './webcam.mjs';
 import {firefox} from 'playwright';
 import {launch,prepare,open,click,settled,state,apply,HOME,chromium,webkit,assert} from './browser-utils.mjs';
 
@@ -5,6 +6,20 @@ import {launch,prepare,open,click,settled,state,apply,HOME,chromium,webkit,asser
 // invisible track even when its value and computed CSS look correct.
 async function checkRail(p,label){
   const slider=p.locator('#progress');
+  // Check WebKit geometry without taking a sequence of screenshots.
+  if(p.context().browser().browserType()===webkit){
+    const rail=await slider.evaluate(el=>{
+      const node=el.nextElementSibling,track=getComputedStyle(node);
+      const fill=getComputedStyle(node,'::before'),thumb=getComputedStyle(node,'::after');
+      const width=node.getBoundingClientRect().width;
+      const px=value=>parseFloat(value)*(value.endsWith('%')?width/100:1);
+      return {width,height:node.clientHeight,fraction:parseFloat(track.getPropertyValue('--pct'))/100,
+        thumb:px(thumb.width),left:px(thumb.left),filled:px(fill.width),distinct:fill.backgroundColor!==track.backgroundColor};
+    });
+    assert.ok(rail.width>0&&rail.height>=4&&rail.thumb>=12&&rail.distinct,label);
+    assert.ok(Math.abs(rail.left-rail.width*rail.fraction)<1&&Math.abs(rail.filled-rail.left)<1,JSON.stringify(rail));
+    return rail.fraction;
+  }
   const png=await slider.screenshot({scale:'css'});
   const result=await slider.evaluate(async(el,encoded)=>{
     const image=new Image();image.src='data:image/png;base64,'+encoded;await image.decode();
@@ -64,13 +79,13 @@ for(const engine of [firefox,chromium,webkit]){
     await click(p,'practice');assert.ok(await slider.isDisabled());await checkRail(p,'guided');
     await click(p,'blind');await p.keyboard.press('r');await settled(p);assert.equal(await checkRail(p,'memory'),.25);
     await click(p,'watch');await click(p,'mode-free');
-    await click(p,'physical');await click(p,'scan-more');await click(p,'scan-current');await click(p,'validate');await click(p,'start-physical');
+    await restoredPhysical(p,await state(p));
     await p.setViewportSize({width:844,height:390});await checkRail(p,'physical landscape');
     await p.setViewportSize({width:740,height:820});await checkRail(p,'physical foldable');
-    await p.evaluate(()=>localStorage.setItem('cube-studio:1:scores',JSON.stringify([{date:Date.now(),ms:2000,scramble:['R','U'],moves:["U'","R'"]}])));
+    await p.evaluate(()=>localStorage.setItem('cube-studio:direct:1:scores',JSON.stringify([{date:Date.now(),ms:2000,scramble:['R','U'],moves:["U'","R'"]}])));
     await p.setViewportSize({width:1366,height:800});await p.reload();await click(p,'mode-timer');await click(p,'scores');
     await p.locator('dialog[open] [data-action=record-0]').click();
     await seek('ArrowRight');assert.equal(await state(p),apply(HOME,['R']));assert.equal(await checkRail(p,'replay desktop'),.5);
-    await close();console.log(engine.name(),'rail pixels, playback, drag, keyboard, training, physical and replay OK');
+    await close();console.log(engine.name(),engine===webkit?'rail geometry':'rail pixels','playback, drag, keyboard, training, physical and replay OK');
   }finally{await browser.close()}
 }

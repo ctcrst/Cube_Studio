@@ -5,7 +5,7 @@ import {btn,ib,icon,pad,heading,net,turnPad,hold,tag,on,disabled,rowItem,clock,e
 export const modes=[['free','Box','自由练习'],['learn','GraduationCap','分步教学'],['library','BookOpen','公式库'],['timer','Timer','计时挑战']];
 export function nav(mode){return modes.map(([id,ic,text])=>btn('mode-'+id,icon(ic)+`<span>${text}</span>`,on(id===mode),'',id===mode?'aria-current="page"':'')).join('')}
 export function utilities(settings,mode){
-  return btn('physical',icon('ScanLine',18)+'实体复原','physical-btn'+on(mode==='physical'))+
+  return btn('physical',icon('ScanLine',18)+'实体扫描','physical-btn'+on(mode==='physical'))+
     '<i class="divide"></i>'+ib('sound',settings.sound?'Volume2':'VolumeX',settings.sound?'关闭转动音效':'开启转动音效','desktop')+
     ib('theme',settings.light?'Moon':'Sun',settings.light?'深色模式':'浅色模式')+ib('settings','SlidersHorizontal','偏好设置');
 }
@@ -16,7 +16,7 @@ export function tools(view,clean){
 }
 export function identity(mode,s,p,history,timer){
   let title='三阶魔方',sub='',act='';
-  if(mode==='physical'){title='实体复原';act='edit-physical';sub='校正颜色'}
+  if(mode==='physical'){title='实体复原';act='rescan';sub='重新扫描'}
   else if(mode==='learn'){title='分步教学';act='list';sub='课程目录'}
   else if(mode==='library'){title=p.block.title;act='list';sub='切换公式'}
   else if(mode==='timer'){title=p?'挑战回放':'计时挑战';act=p?'exit-replay':'scores';sub=p?'退出回放':'成绩'}
@@ -78,7 +78,7 @@ export function playerPanel(p,variant){
   const b=p.block,end=isEnd(p),real=p.kind==='physical',formula=p.kind==='formula';
   const context=p.quick?'按当前颜色计算的快速解法':formula?'公式练习':b.stage!=null?lessons[b.stage].title:'回放';
   const summary=p.training==='blind'?'<p>凭记忆完成当前公式，正确的动作会自动记录。</p>':`<h3>${escape(b.title)}</h3><p>${escape(b.why)}</p>`;
-  const act=p.kind==='solve'?btn('take',icon('Hand',15)+'接管','link'):real?btn('edit-physical','校正颜色','link'):btn('notation','记号说明','link');
+  const act=p.kind==='solve'?btn('take',icon('Hand',15)+'接管','link'):real?btn('rescan','重新扫描','link'):btn('notation','记号说明','link');
   let extra='';
   if(real)extra=`<section class="real-panel">${heading('与实物核对',btn('verify','放大','link'))}${hold(p.state)}${net(p.state,false)}<small>对照现在的六面，确认后继续</small></section>`;
   else if(formula)extra=`<section class="library-panel">${heading('公式库',btn('custom-formula','自定义','link'))}${formulaList(p.chosen,p.training==='blind')}</section>`;

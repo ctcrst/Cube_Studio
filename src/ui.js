@@ -3,14 +3,14 @@ import {Sun,Moon,Volume2,VolumeX,SlidersHorizontal,ScanLine,Timer,Box,Boxes,Laye
   StepBack,StepForward,ChevronLeft,ChevronRight,ChevronDown,Check,X,Maximize,Minimize,Hand,
   Rotate3D,Settings2,CircleHelp,Expand,MousePointer2,Keyboard,Dices,Trophy,ArrowRightLeft,
   CircleCheck,Eye,EyeOff,ListChecks,Square,Grid3X3,Pointer,GraduationCap,LayoutGrid,Trash2,
-  Save,CirclePlay,Lock,LockOpen,RefreshCcw,Rewind,History,Gauge,Camera,ImagePlus} from 'lucide';
-import {FACES,NAMES,center,offset,PALETTE,COLORS,describe,pretty} from './core.js';
+  Save,CirclePlay,Lock,LockOpen,RefreshCcw,Rewind,History,Gauge,Camera} from 'lucide';
+import {NAMES,center,offset,PALETTE,COLORS,describe,pretty} from './core.js';
 const icons={Sun,Moon,Volume2,VolumeX,SlidersHorizontal,ScanLine,Timer,Box,Boxes,Layers3,BookOpen,
   Shuffle,RotateCw,RotateCcw,ArrowRight,ArrowUp,Undo2,Redo2,Play,Pause,Repeat2,SkipBack,SkipForward,
   StepBack,StepForward,ChevronLeft,ChevronRight,ChevronDown,Check,X,Maximize,Minimize,Hand,
   Rotate3D,Settings2,CircleHelp,Expand,MousePointer2,Keyboard,Dices,Trophy,ArrowRightLeft,
   CircleCheck,Eye,EyeOff,ListChecks,Square,Grid3X3,Pointer,GraduationCap,LayoutGrid,Trash2,
-  Save,CirclePlay,Lock,LockOpen,RefreshCcw,Rewind,History,Gauge,Camera,ImagePlus};
+  Save,CirclePlay,Lock,LockOpen,RefreshCcw,Rewind,History,Gauge,Camera};
 export const $=s=>document.querySelector(s);
 export const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
 export const icon=(name,size=19)=>{
@@ -27,12 +27,11 @@ export const disabled=cond=>cond?'disabled':'';
 export function grid(s,f,labels=true,compare){
   return `<span class="facegrid">${[...s.slice(offset(f),offset(f)+9)].map((c,i)=>`<span style="--swatch:${PALETTE[c]||'var(--blank)'}" class="tile ${c}${compare&&c!==compare[offset(f)+i]?' changed':''}">${labels&&i===4?f:''}</span>`).join('')}</span>`;
 }
-export function net(s,action='view-',labels=true,bad=[],compare){
-  const reference=bad.length?[...s].map((c,i)=>bad.includes(i)?null:c):compare;
+export function net(s,action='view-',labels=true,compare){
   return `<div class="net">${[...'ULFRBD'].map(f=>{
-    const cls=`net-${f} net-face${bad.some(i=>Math.floor(i/9)===FACES.indexOf(f))?' wrong':''}`;
+    const cls=`net-${f} net-face`;
     const label=`${NAMES[f]}面 · ${COLORS[center(s,f)]}色中心`;
-    const tiles=grid(s,f,labels,reference);
+    const tiles=grid(s,f,labels,compare);
     return action?btn(action+f,tiles,cls,label):`<span class="${cls}" aria-label="${label}">${tiles}</span>`;
   }).join('')}</div>`;
 }
@@ -63,9 +62,11 @@ export function toast(message,time=2400){
   clearTimeout(tid);const el=$('#toast');el.textContent=message;el.classList.add('up');
   tid=setTimeout(()=>el.classList.remove('up'),time);
 }
+// Both editions share an origin, not their saved cubes, progress or settings.
+const storagePrefix='cube-studio:direct:1:';
 export const store={
-  load(key,def){try{return JSON.parse(localStorage.getItem('cube-studio:1:'+key))??def}catch{return def}},
-  save(key,val){try{localStorage.setItem('cube-studio:1:'+key,JSON.stringify(val));return true}catch{return false}}
+  load(key,def){try{return JSON.parse(localStorage.getItem(storagePrefix+key))??def}catch{return def}},
+  save(key,val){try{localStorage.setItem(storagePrefix+key,JSON.stringify(val));return true}catch{return false}}
 };
 export function entries(arr,prefix,selected){
   return arr.map(([k,label],i)=>btn(prefix+'-'+k,label,on(selected===k))).join('');

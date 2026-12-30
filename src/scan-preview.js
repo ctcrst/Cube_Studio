@@ -1,29 +1,15 @@
-import {PALETTE} from './core.js';
 import {squareMap} from './grid-fit.js';
 
-// One set of projected coordinates for the live overlay, sample points and
-// the handles on a frozen frame. The camera image itself is never mirrored.
-export function drawGuide(canvas,points,center,result,editing=false){
-  const ctx=canvas.getContext('2d'),size=canvas.width;
+// Project the guide in the same coordinates as the unmirrored live image.
+export function drawGuide(ctx,points,ready=false){
+  const size=ctx.canvas.width,map=squareMap(points);
   const path=ps=>{
     ctx.beginPath();
     for(const [x,y] of ps)ctx.lineTo(x*size,y*size);
   };
-  const circle=([x,y],r,fill,stroke='#fff',w=2)=>{
-    ctx.beginPath();ctx.arc(x*size,y*size,r,0,2*Math.PI);
-    ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=w;ctx.stroke();
-  };
   ctx.clearRect(0,0,size,size);ctx.lineCap=ctx.lineJoin='round';
   path(points);ctx.closePath();ctx.rect(0,0,size,size);
   ctx.fillStyle='#060d1b68';ctx.fill('evenodd');
-  const map=squareMap(points);
-  if(!result){
-    for(let i=0;i<9;i++){
-      const x=i%3,y=Math.floor(i/3);
-      path([[x,y],[x+1,y],[x+1,y+1],[x,y+1]].map(([u,v])=>map(u/3,v/3)));
-      ctx.fillStyle=PALETTE[center]+(i===4?'72':'12');ctx.fill();
-    }
-  }
   for(const r of [0,1/3,2/3,1]){
     const edge=r===0||r===1;
     for(const pair of [[map(r,0),map(r,1)],[map(0,r),map(1,r)]]){
@@ -31,15 +17,8 @@ export function drawGuide(canvas,points,center,result,editing=false){
       ctx.strokeStyle=edge?'#e5f5ff':'#e5f5ff95';ctx.lineWidth=edge?3:1.4;ctx.stroke();
     }
   }
-  result?.samples.forEach(({color,confidence},i)=>{
-    const p=map((i%3+.5)/3,(Math.floor(i/3)+.5)/3);
-    const weak=confidence<.73;
-    circle(p,weak?10:7,PALETTE[color]||'#131a28',weak?'#ffbc66':'#fff',weak?3:2);
-    if(color==='?'){
-      ctx.font='bold 15px sans-serif';ctx.fillStyle='#fff';ctx.textAlign='center';ctx.fillText('?',p[0]*size,p[1]*size+5);
-    }
-  });
-  if(editing)for(const point of points){
-    circle(point,15,'#0b6ecb','#fff',3);circle(point,4,'#fff','#fff',0.5);
+  for(const u of [0,1])for(const v of [0,1]){
+    path([map(u ? .92 : .08,v),map(u,v),map(u,v ? .92 : .08)]);
+    ctx.strokeStyle=ready?'#55d9ac':'#fff';ctx.lineWidth=9;ctx.stroke();
   }
 }

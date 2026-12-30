@@ -5,7 +5,7 @@ import {formulas,teach,sampleFor,caseFor,stageDone} from './lessons.js';
 import {Tape,History} from './tape.js';
 import {Transport} from './player.js';
 import {CubeView} from './view.js';
-import {PhysicalInput} from './physical.js';
+import {openPhysical} from './physical.js';
 import {$,btn,ib,icon,modal,close,toast,store,clock,turnPad,heading,notation} from './ui.js';
 import {nav,utilities,tools,identity,freeDock,gestureHelp,freePanel,playDock,playContext,transport,movePrompt,playerPanel,timerDock,scoreList} from './panels.js';
 import {settingsPanel,helpDialog,checkDialog,scrambleDialog,methodDialog,speedDialog,listDialog,detailDialog,logDialog,formulaDialog} from './dialogs.js';
@@ -20,7 +20,6 @@ let timer={phase:'idle',elapsed:0,scramble:[],history:new History(HOME)};
 let lessonChoice=0,formulaChoice=0,manual=null,shuffling=null,worker=null,waitJob=null;
 let checkpoint=null,queue=[],rateResume=0,hoverMove=null;
 const players={};
-const scan=new PhysicalInput(openReal);
 const current=()=>player?.half?turn(player.state,player.half):player?.state??(mode==='timer'?timer.history.state:free.state);
 const busy=()=>!!(manual||shuffling||waitJob||player?.running);
 function canTurn(){
@@ -212,7 +211,6 @@ function solve(start,real=false,quick=false,resume=null){
   }catch{stopWorker();complete()}
 }
 function stopWorker(){worker?.terminate();worker=null}
-function openReal(s,record,quick){solve(s,true,quick,record)}
 function animateScramble(seq){
   player?.pause(false);
   if(view.expanded)view.explode(false);
@@ -375,7 +373,6 @@ function action(a){
   if(manual&&a.startsWith('turn-')){manualMove(a.slice(5));return}
   if(manual||shuffling||waitJob)return;
   dismissTap();hoverMove=null;
-  if(popup.open&&scan.handle(a,current()))return;
   const [cmd,arg]=a.split('-'),p=player;
   if(cmd==='check'&&mode==='physical'){checkDialog(current(),true,p,arg==='after');return}
   if(a==='shuffle-submit'){
@@ -430,13 +427,13 @@ function action(a){
     return;
   }
   if(popup.open)close();
-  if(['settings','physical','help','keys-help','verify','notation','edit-physical','detail','list','custom-formula','scores','keys'].includes(a))stopForDialog();
+  if(['settings','physical','help','keys-help','verify','notation','rescan','detail','list','custom-formula','scores','keys'].includes(a))stopForDialog();
   switch(a){
     case 'settings':settingsPanel(settings);break;
     case 'physical':
       if(mode==='timer'&&['ready','live'].includes(timer.phase)){toast('请先结束计时挑战。');break}
-      scan.open();break;
-    case 'edit-physical':scan.open(current());break;
+      openPhysical(settings,solve);break;
+    case 'rescan':openPhysical(settings,solve,true);break;
     case 'help':case 'keys-help':helpDialog(a==='keys-help');break;
     case 'notation':notation();break;
     case 'verify':checkDialog(current(),mode==='physical',p);break;
@@ -545,9 +542,6 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('input',e=>{
   if(e.target.id==='progress'&&player&&!e.target.disabled)setPosition(e.target.valueAsNumber);
-});
-document.addEventListener('change',e=>{
-  if(e.target.dataset.center)scan.swap(e.target.dataset.center,e.target.value);
 });
 document.addEventListener('pointerover',e=>{
   if(e.pointerType!=='mouse'||!canTurn())return;

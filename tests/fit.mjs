@@ -1,4 +1,5 @@
-import {launch,prepare,open,chromium,webkit,assert,click,shot} from './browser-utils.mjs';
+import {restoredPhysical} from './webcam.mjs';
+import {launch,prepare,open,chromium,webkit,assert,click,shot,state} from './browser-utils.mjs';
 const dims=[
   [320,690],[344,760],[360,600],[360,655],[375,548],[375,720],[390,664],[390,844],[412,912],[430,932],
   [600,720],[701,782],[720,816],[768,1024],[800,810],[883,768],
@@ -45,7 +46,7 @@ for(const engine of [chromium,webkit]){
     // Layout checks don't need GPU access. Avoid allocating full-size GL buffers repeatedly.
     await p.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,...args){return t==='webgl2'?null:original.call(this,t,...args)}});
   });
-  await click(p,'physical');await click(p,'scan-more');await click(p,'scan-current');await click(p,'validate');await click(p,'start-physical');
+  await restoredPhysical(p,await state(p));
   await click(p,'speed');await click(p,'rate-0.25');bad+=await inspect(p,engine.name()+'-real');
   await click(p,'mode-free');bad+=await inspect(p,engine.name()+'-free');
   await p.setViewportSize({width:390,height:700});await click(p,'keys');bad+=await inspect(p,engine.name()+'-free-pad');await click(p,'close-keys');

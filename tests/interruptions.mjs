@@ -5,7 +5,7 @@ await prepare();
 const browser=await launch(chromium);
 test.after(()=>browser.close());
 async function screen(t){
-  const {p,close}=await open(browser,390,844,true);
+  const {p,close}=await open(browser,390,844,true,p=>p.addInitScript(()=>Object.defineProperty(navigator,'mediaDevices',{value:undefined})));
   t.after(close);return p;
 }
 
@@ -57,10 +57,10 @@ test('dragging the dock and holding Next track their own pointers',async t=>{
 
 test('resume uses the validated physical route even if the teacher now groups moves differently',async t=>{
   const p=await screen(t),start=apply(HOME,['R2']);
-  await p.evaluate(start=>localStorage.setItem('cube-studio:1:physical',JSON.stringify({start,moves:['R','R'],pos:1,quick:false})),start);
+  await p.evaluate(start=>localStorage.setItem('cube-studio:direct:1:physical',JSON.stringify({start,moves:['R','R'],pos:1,quick:false})),start);
   await click(p,'physical');await click(p,'resume');await settled(p);
   assert.equal(await state(p),apply(start,['R']));assert.equal(await p.locator('#progress').inputValue(),'1');
-  const stored=await p.evaluate(()=>JSON.parse(localStorage.getItem('cube-studio:1:physical')));
+  const stored=await p.evaluate(()=>JSON.parse(localStorage.getItem('cube-studio:direct:1:physical')));
   assert.deepEqual(stored,{start,moves:['R','R'],pos:1,quick:false});
   await p.reload();await p.waitForSelector('#app[data-ready=true]');await click(p,'physical');await click(p,'resume');
   assert.equal(await state(p),apply(start,['R']));

@@ -1,3 +1,4 @@
+import {restoredPhysical} from './webcam.mjs';
 import {launch,prepare,open,chromium,assert,click,shot,checkFit,state,settled,apply,HOME} from './browser-utils.mjs';
 await prepare();
 const b=await launch(chromium);
@@ -41,12 +42,8 @@ try{
   assert.equal(await p.locator('dialog[open]').count(),0,'do not blur or hide the cube when using on-screen keys');
   const beforeKeys=await state(p);await tap('turn-R');await settled(p);
   assert.equal(await state(p),apply(beforeKeys,['R']));await tap('close-keys');await tap('watch');
-  await tap('mode-free');await tap('physical');await checkFit(p);await shot(p,'touch-paint');
-  await tap('paint-U');await tap('cell-18');await tap('cell-19');await tap('unpaint');
-  assert.equal(await p.locator('[data-action=cell-18]').innerText(),'黄');assert.equal(await p.locator('[data-action=cell-19]').innerText(),'+');
-  await tap('centers');await p.locator('[data-center=F]').selectOption('L');
-  assert.equal(await p.locator('[data-center=L]').inputValue(),'F');await tap('standard-centers');await tap('scan-back');
-  await tap('scan-more');await tap('scan-current');await tap('validate');await tap('start-physical');await checkFit(p);await shot(p,'touch-step');
+  await tap('mode-free');await restoredPhysical(p,await state(p),null,tap);
+  await checkFit(p);await shot(p,'touch-step');
   const realStart=await state(p);
   const pressStep=async name=>{
     const r=await p.locator(`.transport [data-action=${name}]`).boundingBox();
@@ -67,14 +64,14 @@ try{
   assert.equal(await state(p),realStart);
   await insets(0,47,21,47);await p.setViewportSize({width:852,height:393});await p.waitForTimeout(220);
   await checkFit(p);await shot(p,'touch-landscape');
-  await tap('edit-physical');await shot(p,'touch-landscape-input');
+  await tap('rescan');await shot(p,'touch-landscape-input');
   const visible=await p.evaluate(()=>{
     const body=document.querySelector('dialog .dialog-main').getBoundingClientRect();
-    return ['.paint-grid','.face-tabs','.palette'].every(q=>{
+    return ['.cam-view','.cam-hold','.cam-progress'].every(q=>{
       const r=document.querySelector(q).getBoundingClientRect();return r.top>=body.top&&r.bottom<=body.bottom;
     });
   });
-  assert.ok(visible,'all painting controls must be immediately visible in landscape');await tap('close');
+  assert.ok(visible,'the frame and prompt must be immediately visible in landscape');await tap('close');
   await insets(0,0,0,0);await p.setViewportSize({width:740,height:820});await checkFit(p);await shot(p,'touch-fold');
-  await close();console.log('High-DPI phone, safe areas, drag, taps, short/cancel/half turn, pinch, paint, center swap, long-press scans, landscape and fold OK');
+  await close();console.log('High-DPI phone, safe areas, drag, taps, short/cancel/half turn, pinch, camera retry, long-press scans, landscape and fold OK');
 }finally{await b.close()}

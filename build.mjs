@@ -15,5 +15,6 @@ notices.unshift(`Cube Studio\n${await readFile('LICENSE','utf8')}`);
 const output=html.replace('/*STYLE*/',()=>css).replace('/*SCRIPT*/',()=>js.replace(/<\/script/gi,'<\\/script'))
   .replace('<!--NOTICES-->',()=>`<!--\n${notices.join('\n\n')}\n-->`);
 if(/<script[^>]+\bsrc=|<link[^>]+rel="stylesheet"|@import\s/i.test(output)) throw Error('Expected an offline bundle');
-await writeFile('index.html',output);
-console.log(`index.html · ${Buffer.byteLength(output).toLocaleString('en')} bytes · inline CSS, JS, worker, speech & licenses`);
+// index.html is the frozen original edition. Never replace it on a rebuild.
+await writeFile('direct.html',output);
+console.log(`direct.html · ${Buffer.byteLength(output).toLocaleString('en')} bytes · inline CSS, JS, worker, speech & licenses`);
