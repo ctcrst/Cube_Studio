@@ -35,7 +35,6 @@ function checkGroups(raw,s,quick=false){
   }
   return null;
 }
-export const visibleConflict=raw=>checkGroups(raw,normalized(raw));
 function inspect(raw,s,quick=false){
   const issue=checkGroups(raw,s,quick);
   if(issue)return quick?null:issue;

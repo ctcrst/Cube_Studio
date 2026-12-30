@@ -1,12 +1,12 @@
 import {Sun,Moon,Volume2,VolumeX,SlidersHorizontal,ScanLine,Timer,Box,Boxes,Layers3,BookOpen,
-  Shuffle,RotateCw,RotateCcw,ArrowRight,Undo2,Redo2,Play,Pause,Repeat2,SkipBack,SkipForward,
+  Shuffle,RotateCw,RotateCcw,ArrowRight,ArrowUp,Undo2,Redo2,Play,Pause,Repeat2,SkipBack,SkipForward,
   StepBack,StepForward,ChevronLeft,ChevronRight,ChevronDown,Check,X,Maximize,Minimize,Hand,
   Rotate3D,Settings2,CircleHelp,Expand,MousePointer2,Keyboard,Dices,Trophy,ArrowRightLeft,
   CircleCheck,Eye,EyeOff,ListChecks,Square,Grid3X3,Pointer,GraduationCap,LayoutGrid,Trash2,
   Save,CirclePlay,Lock,LockOpen,RefreshCcw,Rewind,History,Gauge,Camera,ImagePlus} from 'lucide';
 import {FACES,NAMES,center,offset,PALETTE,COLORS,describe,pretty} from './core.js';
 const icons={Sun,Moon,Volume2,VolumeX,SlidersHorizontal,ScanLine,Timer,Box,Boxes,Layers3,BookOpen,
-  Shuffle,RotateCw,RotateCcw,ArrowRight,Undo2,Redo2,Play,Pause,Repeat2,SkipBack,SkipForward,
+  Shuffle,RotateCw,RotateCcw,ArrowRight,ArrowUp,Undo2,Redo2,Play,Pause,Repeat2,SkipBack,SkipForward,
   StepBack,StepForward,ChevronLeft,ChevronRight,ChevronDown,Check,X,Maximize,Minimize,Hand,
   Rotate3D,Settings2,CircleHelp,Expand,MousePointer2,Keyboard,Dices,Trophy,ArrowRightLeft,
   CircleCheck,Eye,EyeOff,ListChecks,Square,Grid3X3,Pointer,GraduationCap,LayoutGrid,Trash2,

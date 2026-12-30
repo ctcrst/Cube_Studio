@@ -102,11 +102,11 @@ export class PhysicalInput{
     const d=this.d,s=d.state,f=d.face;
     const [cmd,arg]=action.split('-');
     if(action==='camera'){
-      openCamera(s,(faces,method,anchors)=>{
+      openCamera(s,(faces,method)=>{
         if(!faces){this.render();return}
         const next=mergeFaces(s,faces);
-        // Replacing some faces must not release the other corner photo's axes.
-        const fixed=[...FACES].filter(k=>faces[k]?anchors.includes(k):d.anchors?.includes(k));
+        // Only retain fixed axes on untouched faces from older saved drafts.
+        const fixed=[...FACES].filter(k=>!faces[k]&&d.anchors?.includes(k));
         this.change(next,fixed.join(''));
         const check=validate(next);
         if(check.code==='blank'){

@@ -5,9 +5,9 @@ import {render} from './camera-fixtures.mjs';
 
 // Chromium's virtual webcam consumes real video frames, not precomputed
 // recognition results. Never request a developer's physical camera in tests.
-const side=320,size=side*side,cube=apply(HOME,parse("R U R' U' F2 L D B2"));
+const side=320,size=side*side,cube=apply(HOME,parse('R F B L2 U R L D R2 B L'));
 function yuv(pose){
-  const {data}=render(cube,pose,{side,angle:2,pitch:26});
+  const {data}=render(cube,pose,{side,angle:2});
   const plane=Buffer.alloc(size*1.5);
   for(let i=0;i<size;i++){
     const r=data[i*4],g=data[i*4+1],b=data[i*4+2];
@@ -23,10 +23,14 @@ function yuv(pose){
 await prepare();
 const file=resolve(dir,'camera.y4m');
 await writeFile(file,Buffer.concat([Buffer.from(`YUV4MPEG2 W${side} H${side} F12:1 Ip A1:1 C420jpeg\n`),
-  ...Array(28).fill(yuv('UFR')),...Array(28).fill(yuv('DLB'))]));
+  ...[...'FRBLUD'].flatMap(f=>Array(24).fill(yuv(f)))]));
 const browser=await chromium.launch({args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--use-file-for-fake-video-capture='+file]});
 try{
-  const {p,close}=await open(browser,390,844,true);
+  const {p,close}=await open(browser,390,844,true,page=>page.addInitScript(()=>{
+    window.pips=0;
+    const start=OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start=function(...args){window.pips++;return start.apply(this,args)};
+  }));
   await click(p,'physical');
   assert.ok(await p.isVisible('[data-action="camera"]'),'missing live scanner');
   const start=async()=>{
@@ -56,7 +60,7 @@ try{
       return {x,y,reachable:document.elementFromPoint(x,y)===c};
     });
   });
-  assert.equal(handles.length,7);assert.ok(handles.every(h=>h.reachable),'photo tools must not cover the lower vertex');
+  assert.equal(handles.length,4);assert.ok(handles.every(h=>h.reachable),'photo tools must not cover the four handles');
   const bottom=handles.sort((a,b)=>b.y-a.y)[0],ink=()=>p.locator('.cam-guide').evaluate(c=>c.toDataURL());
   const before=await ink();await p.mouse.move(bottom.x,bottom.y);await p.mouse.down();await p.mouse.move(bottom.x,bottom.y-9,{steps:3});await p.mouse.up();
   assert.ok(before!==await ink(),'a drag on a projected corner updates the samples');
@@ -88,11 +92,31 @@ try{
   await click(p,'cam-back');
   const paused=await start();await p.locator('video').evaluate(v=>v.pause());
   await p.waitForSelector('.cam-view[data-stage=idle]',{timeout:11000});await stopped(paused);
-  await click(p,'cam-back');
+  // Mute before opening a fresh stream; earlier camera sessions may have
+  // captured a face during a slow browser's initial permission handshake.
+  await click(p,'cam-sound');await click(p,'cam-back');
+  const baseline=await p.evaluate(()=>window.pips);
+  const count=async()=>(await p.evaluate(()=>window.pips))-baseline;
   const second=await start();await p.keyboard.press('Escape');await stopped(second);
-  await click(p,'physical');const last=await start();
-  await p.waitForSelector('.cam-count:has-text("3 / 6")');await shot(p,'live-half');
+  await click(p,'physical');const muted=await start();
+  await p.waitForSelector('.cam-count:has-text("1 / 6")');
+  assert.equal(await count(),0,'mute skips cues, never the scan');
+  await click(p,'cam-sound');
+  await click(p,'cam-back');await stopped(muted);
+  const last=await start();
+  for(const [i,next] of ['红','绿','橙','黄','白'].entries()){
+    await p.waitForSelector(`.cam-count:has-text("${i+1} / 6")`);
+    // Several subsequent video frames still show the last captured face.
+    await p.waitForTimeout(370);
+    assert.match(await p.locator('.cam-note').innerText(),new RegExp('已扫好.*'+next+'色'));
+    assert.match(await p.locator('.cam-flag').innerText(),/请换面.*整颗/);
+    const directions=await p.locator('.cam-axis').allTextContents();
+    assert.deepEqual(directions.map(x=>x.trim()),[next+'色中心朝向镜头',['黄','黄','黄','绿','蓝'][i]+'色中心朝上']);
+    assert.equal(await count(),i+1,'exactly one cue per recognized face');
+    if(i===2)await shot(p,'live-half');
+  }
   await p.waitForSelector('#app[data-mode="physical"]',{timeout:42000});await stopped(last);
+  assert.equal(await count(),7,'double cue once on completion');
   await settled(p);assert.equal(await state(p),cube);await click(p,'last');assert.equal(await state(p),HOME);
-  await close();console.log('chromium virtual webcam: live tracking, mute, cancel, escape, opposite corners, auto-stop, solution OK');
+  await close();console.log('chromium virtual webcam: six faces, persistent next-face prompts, audio cues, mute, no mic, cancel, escape, auto-stop, solution OK');
 }finally{await browser.close()}

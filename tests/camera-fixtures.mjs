@@ -1,20 +1,13 @@
 // Independent perspective rasterizer for recognition tests, not bundled into the app.
 import {offset} from '../src/core.js';
 const colors={U:[246,216,29],R:[214,28,48],F:[16,98,201],D:[235,237,242],L:[253,118,17],B:[15,166,88],'?':[14,16,17]};
-const points=[[-1,1,1],[-1,1,-1],[1,1,-1],[1,-1,-1],[1,-1,1],[-1,-1,1],[1,1,1]];
-export function visible(s,pose){
- const face=f=>s.slice(offset(f),offset(f)+9);
- if(pose.length===1)return [face(pose)];
- if(pose==='UFR')return [...pose].map(face);
- if(pose==='DLB')return ['258147036','876543210','876543210'].map((indices,i)=>[...indices].map(n=>face(pose[i])[n]).join(''));
- throw Error('unknown test pose');
-}
-export function render(s,pose,{yaw=45,pitch=28,size=.82,x=.5,y=.5,angle=0,distance=10,side=400,shadow=.83,noise=0,swatches=colors}={}){
+export function render(s,face,{yaw=0,pitch=0,size=.82,x=.5,y=.5,angle=0,distance=10,side=400,shadow=1,noise=0,swatches=colors}={}){
+ if(!/^[FRBLUD]$/.test(face))throw Error('expected a single face');
  const rgba=new Uint8ClampedArray(side*side*4);
  for(let i=0;i<rgba.length;i+=4)rgba.set([85,80,74,255],i);
  const rad=Math.PI/180,c=Math.cos(yaw*rad),d=Math.sin(yaw*rad),a=Math.cos(pitch*rad),b=Math.sin(pitch*rad);
- const raw=([X,Y,Z])=>{const depth=X*d+Z*c,k=distance/(distance-depth*a-Y*b);return [(X*c-Z*d)*k,(depth*b-Y*a)*k]};
- const shape=pose.length===1?[[0,0],[3,0],[3,3],[0,3]]:points.map(raw);
+ const raw=([u,v])=>{const X=u*2/3-1,Y=1-v*2/3,depth=X*d,k=distance/(distance-depth*a-Y*b);return [X*c*k,(depth*b-Y*a)*k]};
+ const shape=[[0,0],[3,0],[3,3],[0,3]].map(raw);
  const bounds=i=>[Math.min(...shape.map(p=>p[i])),Math.max(...shape.map(p=>p[i]))];
  const [l,r]=bounds(0),[t,bottom]=bounds(1),factor=size/Math.max(r-l,bottom-t);
  const project=([u,v])=>{
@@ -32,15 +25,12 @@ export function render(s,pose,{yaw=45,pitch=28,size=.82,x=.5,y=.5,angle=0,distan
     for(let m=0;m<3;m++)rgba[addr+m]=color[m]+noise*Math.sin(i*3+j*7+m*13);
   }
  };
- const views=visible(s,pose);
- views.forEach((stickers,f)=>{
-  const projectCell=(u,v)=>project(views.length===1?[u,v]:raw([[u*2/3-1,1,v*2/3-1],[u*2/3-1,1-v*2/3,1],[1,1-v*2/3,1-u*2/3]][f]));
-  const rect=(u,v,h,w)=>[projectCell(u,v),projectCell(h,v),projectCell(h,w),projectCell(u,w)];
-  fill(rect(0,0,3,3),[16,17,19]);
-  for(const [i,k] of [...stickers].entries()){
-   const u=i%3,v=Math.floor(i/3),gain=[1,shadow,shadow*.88][f];
-   fill(rect(u+.052,v+.052,u+.948,v+.948),swatches[k].map(n=>n*gain));
-  }
- });
- return {width:side,height:side,data:rgba,points:shape.map(project),views};
+ const view=s.slice(offset(face),offset(face)+9);
+ const rect=(u,v,h,w)=>[[u,v],[h,v],[h,w],[u,w]].map(raw).map(project);
+ fill(rect(0,0,3,3),[16,17,19]);
+ for(const [i,k] of [...view].entries()){
+  const u=i%3,v=Math.floor(i/3);
+  fill(rect(u+.052,v+.052,u+.948,v+.948),swatches[k].map(n=>n*shadow));
+ }
+ return {width:side,height:side,data:rgba,points:shape.map(project),view};
 }

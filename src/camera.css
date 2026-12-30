@@ -1,9 +1,12 @@
 .scan-dialog .dialog-head,.camera-dialog .dialog-head{gap:9px}
 .camera-trigger,.cam-count{margin-left:auto}.camera-trigger{margin-right:0}
-.camera-dialog{width:790px}.camera-dialog [hidden]{display:none}
+.camera-dialog{width:920px}.camera-dialog [hidden]{display:none}
+.camera-dialog .dialog-head{gap:5px}.camera-dialog .dialog-head .icon{width:44px;height:44px}
+.camera-dialog [data-action=cam-sound][aria-pressed=true]{color:var(--accent)}
 .camera-dialog .dialog-main{padding-block:22px}.cam-count{color:var(--accent);font-size:13px;font-weight:590;font-variant-numeric:tabular-nums;background:var(--wash);padding:5px 12px;border-radius:16px}
-.cam-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(305px,.91fr);align-items:center;gap:23px}
-.cam-view{position:relative;isolation:isolate;overflow:hidden;aspect-ratio:1;width:100%;max-width:min(410px,calc(100dvh - 244px));margin:auto;border-radius:18px;background:radial-gradient(ellipse at 45% 36%,#233448,#101721 75%);box-shadow:inset 0 0 0 1px #8097b22e}
+.cam-layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(305px,1fr);align-items:center;gap:22px}
+.cam-view{position:relative;isolation:isolate;overflow:hidden;aspect-ratio:1;width:100%;max-width:min(480px,calc(100dvh - 236px));margin:auto;border-radius:18px;background:radial-gradient(ellipse at 45% 36%,#233448,#101721 75%);box-shadow:inset 0 0 0 1px #8097b22e}
+.cam-view.captured:after{content:'';position:absolute;inset:0;pointer-events:none;border-radius:inherit;box-shadow:inset 0 0 0 4px #55d9ac}
 .cam-view video,.cam-view canvas,.cam-review{position:absolute;inset:0;object-fit:cover;width:100%;height:100%;pointer-events:none}
 .cam-view video,.cam-view .cam-photo,.cam-review{opacity:0}
 .cam-view[data-stage=live] video,.cam-view[data-stage=adjust] .cam-photo,.cam-view:is([data-stage=problem],[data-stage=choose]) .cam-review{opacity:1}
@@ -11,38 +14,54 @@
 .cam-review .net{max-width:100%}
 .cam-choices{align-items:center}.cam-choices span{color:var(--ink);font:550 14px var(--mono);min-width:72px;text-align:center}.cam-info .cam-choices button{color:var(--accent)}
 .cam-view[data-stage=adjust] .cam-guide{touch-action:none;pointer-events:auto;cursor:crosshair}
-.cam-flag{position:absolute;top:10px;left:10px;font-size:12px;font-weight:550;color:#f3f6fa;display:flex;gap:4px;align-items:center;background:#08111ecc;border-radius:20px;padding:5px 11px;pointer-events:none}
+.cam-flag{position:absolute;top:6px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px;font-weight:590;line-height:1.35;color:#f3f6fa;display:flex;gap:4px;align-items:center;background:#08111edb;border-radius:20px;padding:3px 10px;pointer-events:none}
 .cam-view[data-stage=live] .cam-flag:before{content:'';width:7px;height:7px;background:#5ce1b0;border-radius:50%;margin-right:3px}
+.cam-view.captured[data-stage=live] .cam-flag{background:#6aebbd;color:#072c22;font-weight:680}
+.cam-view.captured[data-stage=live] .cam-flag:before{display:none}
 .cam-flag:empty{display:none}.cam-tools{display:flex;gap:2px}.cam-tools .icon{width:40px;height:40px;background:var(--button)}
-.cam-info{display:flex;flex-direction:column;gap:13px;min-width:0}.cam-info .segments button{font-size:14px;min-height:37px}.cam-info .segments .active{color:var(--accent)}
-.cam-instruction{text-align:center}.cam-instruction b{font-size:16px;display:block;margin-bottom:7px}.cam-hold{display:flex;justify-content:center;gap:16px;font-size:13px;color:var(--secondary)}.cam-hold .tag{gap:5px}.cam-hold .tag i{width:12px;height:12px;border-radius:4px}
-.cam-note{background:var(--wash);color:var(--accent);border-radius:10px;padding:9px 12px;display:grid;place-items:center;text-align:center;font-size:13px;line-height:1.5;min-height:56px}.cam-note.warn{color:var(--danger);background:color-mix(in srgb,var(--danger) 9%,transparent)}
+.cam-info{display:flex;flex-direction:column;gap:13px;min-width:0}.cam-info .segments button{font-size:14px;min-height:37px}
+.cam-instruction{text-align:center}.cam-instruction b{font-size:16px;display:block;margin-bottom:7px}.cam-instruction b:empty{display:none}
+.cam-hold{display:flex;justify-content:center;gap:10px;font-size:13px;color:var(--secondary)}.cam-hold .tag{gap:5px}.cam-hold .tag i{width:12px;height:12px;border-radius:4px}
+.cam-axis{flex:1;display:flex;justify-content:center;align-items:center;gap:11px;padding:10px 4px;border:1px solid color-mix(in srgb,var(--swatch) 37%,var(--line));background:color-mix(in srgb,var(--swatch) 10%,var(--soft));border-radius:14px;color:var(--ink);text-align:left;line-height:1.25;font-size:20px;white-space:nowrap}
+.cam-axis i{width:38px;aspect-ratio:1;border-radius:10px;background:linear-gradient(#ffffff24,transparent 60%),var(--swatch);box-shadow:inset 0 0 0 1px #17202f36,inset 0 -3px #0b13251a,0 2px 5px #02081020}
+.cam-axis strong{display:block;font-weight:700}.cam-axis span{display:flex;align-items:center;gap:4px;margin-top:3px;font-size:15px;font-weight:590}.cam-axis .ico{stroke-width:2.4}
+.cam-note{background:var(--wash);color:var(--accent);border-radius:10px;padding:9px 10px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:14px;line-height:1.4;min-height:48px}.cam-note.warn{color:var(--danger);background:color-mix(in srgb,var(--danger) 9%,transparent)}
+.cam-note.success{font-size:16px;font-weight:650;background:color-mix(in srgb,var(--green) 14%,transparent);color:var(--green);gap:7px}
+.cam-note.success:before{content:'';width:6px;height:11px;border:solid currentColor;border-width:0 2.5px 2.5px 0;transform:translateY(-2px) rotate(45deg);margin-right:3px}
+@media(prefers-reduced-motion:no-preference){.cam-layout:has(.captured) .cam-axis{animation:cam-change .4s ease-out}}
+@keyframes cam-change{from{box-shadow:inset 0 0 0 2px var(--swatch);background:color-mix(in srgb,var(--swatch) 28%,var(--soft))}}
 .cam-faces{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}.cam-faces button{position:relative;display:flex;flex-direction:column;gap:4px;color:var(--secondary);font-size:12px;border:1px solid transparent;padding:6px 5px 4px;min-width:0}.cam-faces .facegrid{gap:1.5px;max-width:42px}.cam-faces .tile{border-radius:2px}.cam-faces button.active{background:var(--wash);color:var(--accent);border-color:color-mix(in srgb,var(--accent) 42%,transparent)}.cam-faces .done .ico{margin-left:3px;color:var(--green);stroke-width:3}
 .cam-options{border-top:1px solid var(--line);padding-top:9px;gap:6px;font-size:13px;color:var(--secondary)}.cam-options label{display:flex;align-items:center;gap:8px}.cam-options select{font-size:14px;padding:4px 8px;min-height:40px}.cam-options .link{min-height:40px}.cam-privacy{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
 .camera-dialog footer .link{margin-right:auto;padding-inline:0;min-height:44px}.camera-dialog footer button{gap:6px}.camera-dialog footer .primary{max-width:208px}
 @media(max-width:700px) and (min-height:556px), (max-width:559px){
-  .camera-dialog{height:min(925px,calc(100dvh - 10px - env(safe-area-inset-top)))}
-  .camera-dialog .dialog-main{flex:1;display:flex;flex-direction:column;padding-block:14px 11px}.cam-layout{display:flex;flex:1;flex-direction:column;justify-content:center;gap:10px}.cam-info{display:contents}.cam-info>*{flex:none}
-  .cam-info .segments,.cam-instruction,.cam-note,.cam-faces,.cam-options{width:100%;max-width:430px}
+  .camera-dialog{--dp:12px;height:min(925px,calc(100dvh - 10px - env(safe-area-inset-top)))}
+  .camera-dialog .dialog-head{padding-block:6px;padding-left:17px}.camera-dialog .dialog-main{flex:1;display:flex;flex-direction:column;padding-block:12px 10px}
+  .cam-layout{display:flex;flex:1;flex-direction:column;justify-content:center;gap:9px}.cam-info{display:contents}.cam-info>*{flex:none}
+  .cam-info .segments,.cam-instruction,.cam-note,.cam-faces,.cam-options{width:100%;max-width:480px}
   .cam-info .segments{order:-2}.cam-instruction{order:-1}.cam-instruction b{margin-bottom:4px}
-  .cam-slot{container-type:size;flex:1 0 158px;width:100%;max-height:min(410px,100vw - 38px);display:grid;place-items:center}.cam-view{max-width:min(100cqh,100cqw);width:min(100cqh,100cqw)}
-  .cam-note{min-height:42px;padding:8px}.cam-options{padding-top:6px}.cam-privacy{font-size:12px}.camera-dialog footer button{padding-inline:11px}
+  .cam-slot{container-type:size;flex:1 0 158px;width:100%;max-height:min(480px,100vw - 24px);display:grid;place-items:center}.cam-view{max-width:min(100cqh,100cqw);width:min(100cqh,100cqw)}
+  .cam-note{min-height:43px;padding:7px}.cam-options{padding-top:5px}.cam-privacy{font-size:12px}.camera-dialog footer button{padding-inline:11px}
 }
 @media(max-width:380px){
   .camera-trigger{padding:0 9px}.scan-dialog .dialog-head h2{font-size:16px}.scan-dialog .dialog-head{gap:5px}.cam-hold{gap:9px}.cam-info .segments button{font-size:13px}.cam-instruction b{font-size:15px}
   .camera-dialog footer button{padding-inline:9px;gap:4px;font-size:13px}.camera-dialog footer{gap:7px}.cam-faces{gap:2px}.cam-faces button{padding-inline:4px}
+  .cam-count{font-size:12px;padding:4px 8px}.cam-axis{font-size:18px;gap:8px}.cam-axis i{width:32px;border-radius:8px}.cam-axis span{font-size:14px}
 }
-@media(max-width:700px) and (max-height:755px){
-  .camera-dialog .dialog-main{padding-block:8px}.cam-layout{gap:7px}.cam-note{font-size:12px;min-height:35px;padding:6px 8px}.cam-instruction b{margin-bottom:2px}.cam-options{padding-top:2px}.camera-dialog footer{padding-block:8px}.cam-faces button{padding-block:4px 2px}
+@media(max-width:700px) and (max-height:785px){
+  .camera-dialog .dialog-head{padding-block:3px}.camera-dialog .dialog-main{padding-block:6px}.cam-layout{gap:6px}.cam-note{font-size:13px;min-height:37px;padding:5px 7px}.cam-instruction b{margin-bottom:2px}.cam-options{padding-top:2px}.camera-dialog footer{padding-block:7px}
+  .cam-axis{padding-block:6px}.cam-faces button{min-height:44px;flex-direction:row;padding:4px 2px;gap:3px}.cam-faces .facegrid{max-width:min(34px,100% - 16px);gap:1px}
+  .cam-faces .done .ico{position:absolute;bottom:0;right:0;background:var(--pop);border-radius:50%}
 }
-@media(max-width:559px) and (max-height:635px){
+@media(max-width:559px) and (max-height:700px){
   .camera-dialog .dialog-main{padding-block:4px}.cam-layout{gap:4px}.camera-dialog .dialog-head{padding-block:0}.camera-dialog footer{padding-block:5px}.cam-info .segments{padding:2px}.cam-info .segments button{min-height:32px}
-  .cam-faces button{flex-direction:row;padding:5px 3px;gap:3px;min-height:40px}.cam-faces .done .ico{display:none}.cam-faces .facegrid{max-width:calc(100% - 16px);gap:1px}.cam-options{padding-top:0;border-top:none}.cam-options .link,.cam-options select,.cam-tools .icon{height:36px;min-height:36px}.cam-note{min-height:28px;padding:4px 6px}
+  .cam-axis{padding-block:4px;font-size:18px}.cam-axis span{margin-top:1px;font-size:14px}.cam-options{padding-top:0;border-top:none}.cam-options .link,.cam-options select,.cam-tools .icon{height:36px;min-height:36px}.cam-note{min-height:33px;padding:4px 6px}.cam-note.success{font-size:15px}
 }
 @media(min-width:560px) and (max-height:555px){
-  .camera-dialog{margin:auto;max-width:calc(100% - 2 * max(10px,env(safe-area-inset-left),env(safe-area-inset-right)));--dp:15px;border-radius:18px;padding-bottom:0}
-  .camera-dialog .dialog-main{padding-block:7px}.camera-dialog .dialog-head{padding-block:1px}.camera-dialog footer{padding-block:6px}.camera-dialog footer button{min-height:40px}
-  .cam-layout{gap:14px;grid-template-columns:minmax(170px,1fr) minmax(266px,1.3fr)}.cam-view{max-width:max(168px,calc(100dvh - 137px))}.cam-info{gap:5px}.cam-instruction b{font-size:14px;margin-bottom:2px}.cam-hold{gap:9px;font-size:12px}.cam-info .segments{padding:2px}.cam-info .segments button{min-height:30px;font-size:13px}
-  .cam-note{font-size:12px;min-height:30px;padding:4px 7px}.cam-privacy{display:none}.cam-options{padding:0}.cam-options .link,.cam-options select{min-height:34px}.cam-faces button{padding:3px;gap:2px}.cam-faces .facegrid{max-width:32px}
+  /* The dialog margin and footer already give the home indicator 7 + 6 px. */
+  .camera-dialog{margin:auto;max-width:calc(100% - 2 * max(10px,env(safe-area-inset-left),env(safe-area-inset-right)));--dp:15px;border-radius:18px;--cam-inset:max(0px,env(safe-area-inset-bottom) - 13px);padding-bottom:var(--cam-inset)}
+  .camera-dialog .dialog-main{padding-block:3px}.camera-dialog .dialog-head{padding-block:1px}.camera-dialog footer{padding-block:6px}.camera-dialog footer button{min-height:40px}
+  .cam-layout{gap:14px;grid-template-columns:minmax(170px,1fr) minmax(266px,1.3fr)}.cam-view{max-width:max(168px,calc(100dvh - 129px - var(--cam-inset)))}.cam-info{gap:5px}.cam-instruction b{font-size:14px;margin-bottom:2px}.cam-hold{gap:9px;font-size:12px}.cam-info .segments{padding:2px}.cam-info .segments button{min-height:30px;font-size:13px}
+  .cam-axis{padding-block:4px;font-size:17px;gap:8px}.cam-axis span{font-size:13px;margin-top:1px}.cam-axis i{width:30px;border-radius:8px}
+  .cam-note{font-size:12px;min-height:30px;padding:4px 7px}.cam-note.success{font-size:14px}.cam-privacy{display:none}.cam-options{padding:0}.cam-options .link,.cam-options select{min-height:34px}.cam-faces button{padding:3px;gap:2px}.cam-faces .facegrid{max-width:32px}
 }
 @media(min-width:560px) and (max-height:352px){.cam-info{gap:3px}.cam-instruction b{display:none}.cam-faces .facegrid{max-width:25px}.cam-faces button{flex-direction:row}.cam-faces .done .ico{display:none}.cam-options{border:none}.cam-options .link,.cam-options select{min-height:30px}}
