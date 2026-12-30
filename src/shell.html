@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101216">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="拖动 3D 魔方练习转层，慢放标准公式，或用相机扫描、手动填色录入三阶魔方，跟着动画一步步复原。识别和求解都在浏览器内完成。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 38'%3E%3Cpath fill='%2393ddff' d='m18 1 15.5 8.7-7.3 4.1L10.5 5.2zM8.6 6.3l15.6 8.6-6.2 3.5L2.4 9.7z'/%3E%3Cpath fill='%23379aff' d='m1.5 11.4 15.5 8.7v7.1L1.5 18.6zm0 9.4L17 29.5V37L1.5 28.1z'/%3E%3Cpath fill='%2371ceff' d='m19 20.1 6.8-3.9v16.9L19 37zm8.7-4.9 6.8-3.8v16.7L27.7 32z'/%3E%3C/svg%3E">
+<title>Cube Studio · 魔方研习室</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<div id="app" data-ready="false" data-busy="false" data-mode="free">
+  <header>
+    <div class="brand" aria-label="Cube Studio 魔方研习室">
+      <svg aria-hidden="true" width="36" height="38" viewBox="0 0 36 38" fill="none">
+        <path d="m18 1 15.5 8.7-7.3 4.1L10.5 5.2z" fill="#93ddff"/>
+        <path d="m8.6 6.3 15.6 8.6-6.2 3.5L2.4 9.7z" fill="#60baff"/>
+        <path d="m1.5 11.4 15.5 8.7v7.1L1.5 18.6zm0 9.4L17 29.5V37L1.5 28.1z" fill="#379aff"/>
+        <path d="m19 20.1 6.8-3.9v16.9L19 37zm8.7-4.9 6.8-3.8v16.7L27.7 32z" fill="#71ceff"/>
+      </svg><span>Cube<span>Studio</span></span>
+    </div>
+    <nav aria-label="切换模式" id="modes"></nav>
+    <div class="utilities" id="utilities"></div>
+  </header>
+  <main>
+    <section id="stage" aria-label="魔方工作台">
+      <div class="stage-top"><div id="identity"></div><div class="stage-tools" id="tools"></div></div>
+      <div id="viewport">
+        <div class="shadow"></div>
+        <canvas id="cube" aria-label="三阶魔方，拖动色块转层，拖动空白转视角。也可以使用快捷转动按钮。"></canvas>
+        <div id="tap"></div>
+      </div>
+      <div id="helper"></div>
+      <div id="dock"></div>
+      <section id="keypad" aria-label="快捷转动">
+        <div id="pad-head" class="row"></div>
+        <div id="pad-keys"></div>
+      </section>
+    </section>
+    <aside id="panel" aria-label="操作面板"></aside>
+  </main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="popup" aria-labelledby="dialog-title"></dialog>
+<noscript><h1>Cube Studio · 魔方研习室</h1><p>当前预览不能运行 3D 魔方。请下载完整的 HTML 文件，用支持 JavaScript 的浏览器打开，而不是文件预览窗口。</p></noscript>
+<script>/*SCRIPT*/</script>
+<!--NOTICES-->
+</body>
+</html>
