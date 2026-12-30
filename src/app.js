@@ -10,6 +10,7 @@ import {$,btn,ib,icon,modal,close,toast,store,clock,turnPad,heading,notation} fr
 import {nav,utilities,tools,identity,freeDock,gestureHelp,freePanel,playDock,playContext,transport,movePrompt,playerPanel,timerDock,scoreList} from './panels.js';
 import {settingsPanel,helpDialog,checkDialog,scrambleDialog,methodDialog,speedDialog,listDialog,detailDialog,logDialog,formulaDialog} from './dialogs.js';
 import {getSettings,restored,saveFree,loadScores,noteFor,prepareSound,clickSound,animate,reduced} from './session.js';
+import {stopVoice} from './scan-voice.js';
 
 const root=$('#app'),canvas=$('#cube'),popup=$('#popup'),panel=$('#panel');
 const initial=parse("R' L F2 L' U' R'");
@@ -572,6 +573,7 @@ document.addEventListener('keydown',e=>{
     e.preventDefault();action(k===' '?player.running?'pause':'play':k==='ARROWLEFT'?'prev':'next');
   }
 });
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&player?.running)player.pause()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopVoice();if(player?.running)player.pause()}});
+window.addEventListener('pagehide',stopVoice);
 window.addEventListener('resize',dismissTap);
 saveSettings();view.style(settings.skin,settings.quality);sync();root.dataset.ready='true';

@@ -4,10 +4,12 @@ import {template,convex} from './grid-fit.js';
 import {readFrame,orient,mergeFaces,Stability} from './vision.js';
 import {drawGuide} from './scan-preview.js';
 import {$,btn,ib,icon,modal,grid,tag,net,toast,store} from './ui.js';
-import {prepareSound,scanSound} from './session.js';
+import {prepareSound} from './session.js';
+import {speakHold,speakComplete,speakReview,stopVoice} from './scan-voice.js';
 
 const order='FRBLUD',side=480;
 let audible=store.load('scanSound',true)!==false;
+let voice=store.load('scanVoice',true)!==false;
 const stop=stream=>stream?.getTracks().forEach(t=>t.stop());
 const localImage=async file=>{
   if(!/^image\/(?:jpe?g|png|webp|avif|heic|heif|bmp)$/i.test(file.type)||file.size>32*1024*1024)throw Error('format');
@@ -35,13 +37,15 @@ export function openCamera(scheme,finish){
       <div class="cam-note" role="status"></div>
       <div class="cam-faces"></div>
       <div class="row cam-options"><label>扫齐后<select id="cam-method" aria-label="扫齐后的解法"><option value="quick">少步跟转</option><option value="lesson">分步教学</option></select></label>
+        ${btn('cam-voice','语音<i aria-hidden="true"></i>','link cam-voice','自动语音提示','role="switch"')}
         <div class="cam-tools" hidden>${ib('cam-retake','Camera','重新拍摄')}${ib('cam-rotate','RotateCw','照片顺转 90°')}${ib('cam-reset','RefreshCcw','重置角点')}</div>
         ${btn('cam-edit','手动补色','link')}${btn('cam-again','重扫六面','link')}</div>
       <small class="cam-privacy">${icon('Lock',13)} 图像只在本机识别，不上传、不保存</small>
       <input type="file" hidden multiple accept="image/*" aria-label="从相册选择魔方照片">
     </div></div>`,
     `${btn('cam-back',icon('ChevronLeft',15)+'返回填色','link')}${btn('cam-album',icon('ImagePlus',17)+'相册','secondary')}${btn('cam-main','','primary')}`,
-    'camera-dialog',false,'<span class="cam-count"></span>'+ib('cam-sound','Volume2','扫描提示音'));
+    'camera-dialog',false,'<span class="cam-count"></span>'+
+      btn('cam-repeat',icon('RotateCcw',15)+'重听','link cam-repeat','重听当前拿法')+ib('cam-sound','Volume2','扫描声音'));
   const dialog=$('#popup'),view=$('.cam-view'),video=view.querySelector('video'),overlay=$('.cam-guide');
   const photo=$('.cam-photo'),ctx=photo.getContext('2d',{willReadFrequently:true}),input=dialog.querySelector('input');
   const button=name=>dialog.querySelector(`[data-action="cam-${name}"]`);
@@ -54,11 +58,19 @@ export function openCamera(scheme,finish){
   let choices=[],choice=0,lastFace='',cueUntil=0;
   const active=()=>!events.signal.aborted&&dialog.open&&view.isConnected;
   const live=id=>active()&&id===epoch;
-  function soundButton(){
+  const showingHold=()=>stage==='live'||stage==='idle';
+  function sayHold(event){
+    if(audible&&showingHold())speakHold(color(target),color(topFace[target]),{
+      voice:voice||event==='repeat',accepted:event==='next'
+    });
+  }
+  function soundButtons(){
     const el=button('sound');
     el.innerHTML=icon(audible?'Volume2':'VolumeX',21);
     el.setAttribute('aria-pressed',audible);
-    el.title=audible?'关闭扫描提示音':'开启扫描提示音';
+    el.title=audible?'关闭所有扫描声音':'开启扫描声音';
+    button('voice').setAttribute('aria-checked',audible&&voice);
+    button('repeat').disabled=!audible;
   }
   function parsed(){
     return orient(stage==='adjust'?result.view:result.automatic||result.view,scheme,target);
@@ -75,7 +87,7 @@ export function openCamera(scheme,finish){
     }
   }
   function halt(){
-    epoch++;clearTimeout(timer);clearTimeout(watchdog);gate.reset();lastTime=-1;drag=null;
+    stopVoice();epoch++;clearTimeout(timer);clearTimeout(watchdog);gate.reset();lastTime=-1;drag=null;
     stop(video.srcObject);video.srcObject=null;
   }
   function cleanup(){
@@ -84,8 +96,9 @@ export function openCamera(scheme,finish){
   }
   function leave(method,accepted=faces){
     const mode=method==='solve'?$('#cam-method').value:method;
-    if(audible&&method==='solve')scanSound(true);
-    cleanup();finish(mode?accepted:null,mode);
+    cleanup();
+    if(audible&&method==='solve')speakComplete(voice);
+    finish(mode?accepted:null,mode);
   }
   const axis=(face,symbol,label)=>`<div class="cam-axis" style="--swatch:${PALETTE[color(face)]}">
     <i aria-hidden="true"></i><div><strong>${name(face)}</strong><span>${icon(symbol,16)}${label}</span></div></div>`;
@@ -124,6 +137,8 @@ export function openCamera(scheme,finish){
     main.innerHTML={live:icon('ScanLine',17)+'定格调整',request:'连接中…',loading:'识别中…',
       idle:icon('Camera',17)+'开启相机',adjust:icon('Check',17)+'使用这张',problem:'手动改色',choose:'确认并复原'}[next];
     button('album').hidden=next==='problem'||next==='choose';
+    button('repeat').hidden=!showingHold();
+    button('voice').hidden=next==='adjust';
     $('.cam-flag').textContent={request:'等待授权',loading:'照片',problem:'核对颜色',choose:'核对朝向'}[next]||'';
     $('.cam-review').replaceChildren();
     dashboard();
@@ -160,7 +175,7 @@ export function openCamera(scheme,finish){
         if(partial)return useState(aligned,'已推算出不清晰的色格，请核对实物。');
         return useState(aligned,`已对齐 ${changes.length} 张照片的方向，未改色。请核对实物。`);
       }
-      halt();guide();
+      halt();guide();if(audible&&voice)speakReview();
       if(repairs.length&&(!partial||repairs.length<=maxChoices)){
         screen('choose',repairs);
         note(partial?'已推算不清晰的色格，圆点标出不同处。':'圆点标出不同的格子，不用拧魔方。');return true;
@@ -175,7 +190,7 @@ export function openCamera(scheme,finish){
     if(!morePhotos){
       lastFace=captured;cueUntil=performance.now()+1400;
       note(`${NAMES[captured]}面已扫好，换${name(target)}朝镜头`,false,true);
-      if(audible)scanSound();
+      sayHold('next');
     }
     return false;
   }
@@ -227,7 +242,7 @@ export function openCamera(scheme,finish){
       stream.getVideoTracks()[0].addEventListener('ended',()=>{if(live(id))idle('相机已断开，可重新开启或从相册选择。')},events);
       expectFrame(id);
       await video.play();if(!live(id))return;
-      screen('live');note('对齐九格，稳住后自动识别。换面只转整颗。');tick(id);
+      screen('live');note('对齐九格，稳住后自动识别。换面只转整颗。');sayHold();tick(id);
     }catch(e){
       if(live(id))idle(e.name==='NotAllowedError'?'未获相机权限，可从相册选择或返回手动填色。':'相机不可用，请检查权限或从相册选择照片。');
     }
@@ -258,16 +273,23 @@ export function openCamera(scheme,finish){
     target=face;
     if(stage==='adjust'&&frame){dashboard();adjust();return}
     if(stage==='problem'||stage==='choose')screen('idle');
-    dashboard();guide();note('按中心色摆好，换面只转整颗，不拧层。');
+    dashboard();guide();note('按中心色摆好，换面只转整颗，不拧层。');sayHold();
   }
   dialog.addEventListener('click',e=>{
     const action=e.target.closest('[data-action]')?.dataset.action;
     if(!action?.startsWith('cam-'))return;
     e.stopPropagation();
     if(action==='cam-back')leave();
-    else if(action==='cam-sound'){
-      audible=!audible;store.save('scanSound',audible);soundButton();
-      prepareSound({sound:audible});
+    else if(action==='cam-repeat')sayHold('repeat');
+    else if(action==='cam-sound'||action==='cam-voice'){
+      if(action==='cam-sound')audible=!audible;
+      else{
+        voice=!(audible&&voice);audible=true;
+        store.save('scanVoice',voice);
+      }
+      store.save('scanSound',audible);soundButtons();
+      if(audible&&voice&&showingHold())sayHold();
+      else{stopVoice();prepareSound({sound:audible})}
     }
     else if(action==='cam-edit')leave('manual');
     else if(stage==='choose'&&(action==='cam-next'||action==='cam-prev')){
@@ -276,11 +298,12 @@ export function openCamera(scheme,finish){
     }
     else if(action==='cam-again'){
       for(const f of order)delete faces[f];
-      target='F';idle('请重新对准前面，或从相册选择照片。');
+      target='F';idle('请重新对准前面，或从相册选择照片。');sayHold();
     }
     else if(action==='cam-album'){
       prepareSound({sound:audible});
       if(stage==='live'||stage==='request')idle('选择照片后会在本机识别。');
+      else stopVoice();
       input.click();
     }else if(action==='cam-main'){
       if(stage==='idle')start();
@@ -319,5 +342,5 @@ export function openCamera(scheme,finish){
   function suspend(){if(active()&&['request','live'].includes(stage))idle('已暂停相机，点「开启相机」继续。')}
   document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend()},events);
   window.addEventListener('pagehide',suspend,events);
-  soundButton();start();
+  soundButtons();start();
 }

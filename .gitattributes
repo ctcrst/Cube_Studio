@@ -1,4 +1,5 @@
 * text=auto eol=lf
 *.png binary
+*.mp3 binary
 /index.html text eol=lf linguist-generated=true -diff
 /vendor/cubejs/** linguist-vendored=true

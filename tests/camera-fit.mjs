@@ -21,7 +21,12 @@ for(const engine of [chromium,webkit]){
         if(view.clientWidth<(minPreview[`${innerWidth}x${innerHeight}`]||154))bad.push(['preview',view.clientWidth]);
         const directions=document.querySelectorAll('.cam-hold strong');
         if(directions.length!==2||[...directions].some(n=>parseFloat(getComputedStyle(n).fontSize)<17||n.scrollWidth>n.clientWidth+1))bad.push(['directions']);
-        for(const guide of document.querySelectorAll('.cam-hold,.cam-axis,.cam-note')){
+        if(!document.querySelector('.cam-repeat')||!document.querySelector('.cam-voice'))bad.push(['missing voice controls']);
+        const header=document.querySelector('.dialog-head');
+        for(const item of header.querySelectorAll('h2,.cam-count')){
+          if(item.getBoundingClientRect().height>34)bad.push(['wrapped',item.textContent]);
+        }
+        for(const guide of document.querySelectorAll('.cam-hold,.cam-axis,.cam-note,.dialog-head,.cam-options')){
           if(guide.scrollWidth>guide.clientWidth+1||guide.scrollHeight>guide.clientHeight+1)bad.push(['clipped',guide.className]);
         }
         for(const node of document.querySelectorAll('dialog button,dialog select,.cam-privacy')){

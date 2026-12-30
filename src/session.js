@@ -46,24 +46,9 @@ export function prepareSound(settings){
   if(!settings.sound)return;
   try{
     if(!audio||audio.state==='closed')audio=new AudioContext();
-    if(audio.state==='suspended'||audio.state==='interrupted')audio.resume().catch(()=>{});
+    if(audio.state==='suspended'||audio.state==='interrupted')return audio.resume().then(()=>audio,()=>null);
+    return audio;
   }catch{}
-}
-// Short local confirmation chirps. No audio input or downloaded samples.
-export function scanSound(complete=false){
-  if(audio?.state!=='running')return;
-  try{
-    // Leave a little scheduling headroom so a busy camera frame can't clip the attack.
-    const start=audio.currentTime+.04;
-    for(const delay of complete?[0,.14]:[0]){
-      const t=start+delay,tone=audio.createOscillator(),gain=audio.createGain();
-      tone.frequency.setValueAtTime(delay?980:740,t);
-      tone.frequency.exponentialRampToValueAtTime(delay?1340:1050,t+.065);
-      gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(.15,t+.007);
-      gain.gain.exponentialRampToValueAtTime(.0001,t+.135);
-      tone.connect(gain).connect(audio.destination);tone.start(t);tone.stop(t+.14);
-    }
-  }catch{} // Audio restrictions must never interrupt scanning.
 }
 export function clickSound(settings,hand=false){
   if(settings.vibrate&&hand)navigator.vibrate?.(10);

@@ -1,5 +1,5 @@
 import {launch,prepare,open,chromium,webkit,assert,click,shot,checkFit,state,settled,apply,parse,HOME} from './browser-utils.mjs';
-import {render} from './camera-fixtures.mjs';
+import {render,trackSpeech,spoken} from './camera-fixtures.mjs';
 import {blankFaces,rotateGrid} from '../src/scan.js';
 import {offset} from '../src/core.js';
 import {firefox} from 'playwright';
@@ -33,7 +33,9 @@ await prepare();
 for(const engine of [chromium,webkit,firefox]){
   const b=await launch(engine),id=engine.name();
   try{
-    const {p,close}=await open(b,390,844,engine!==firefox,denied);
+    const {p,close}=await open(b,390,844,engine!==firefox,async page=>{
+      await page.addInitScript(trackSpeech);await denied(page);
+    });
     await click(p,'physical');assert.equal(await p.evaluate(()=>window.requests),0);
     assert.equal(await p.getByRole('button',{name:'相机扫描'}).count(),1,'camera must be optional inside manual input');
     await click(p,'camera');await p.waitForSelector('.cam-note:has-text("相册")');
@@ -42,15 +44,35 @@ for(const engine of [chromium,webkit,firefox]){
     assert.equal(await p.locator('.cam-faces .active').getAttribute('data-action'),'cam-face-F');
     const hold=async()=>(await p.locator('.cam-axis').allTextContents()).join('').replace(/\s/g,'');
     assert.match(await hold(),/蓝色中心朝向镜头.*黄色中心朝上/);
-    const sound=p.locator('[data-action=cam-sound]');
+    const sound=p.locator('[data-action=cam-sound]'),voice=p.getByRole('switch',{name:'自动语音提示'}),repeat=p.getByRole('button',{name:'重听当前拿法'});
+    assert.equal(await voice.count(),1,'provide independent voice and cue controls');
+    assert.equal(await voice.getAttribute('aria-checked'),'true');
+    assert.ok(await repeat.isEnabled());
     assert.equal(await sound.getAttribute('aria-pressed'),'true');
     await click(p,'cam-sound');assert.equal(await sound.getAttribute('aria-pressed'),'false');
+    assert.equal(await voice.getAttribute('aria-checked'),'false');assert.ok(await repeat.isDisabled());
     // The two large cues follow the user's actual centers, even on the pole faces.
     await click(p,'cam-back');await click(p,'centers');
     await p.selectOption('[data-center=F]','B');await p.selectOption('[data-center=U]','D');
     await click(p,'scan-back');await click(p,'camera');
     assert.match(await hold(),/绿色中心朝向镜头.*白色中心朝上/);
     await click(p,'cam-face-U');assert.match(await hold(),/白色中心朝向镜头.*蓝色中心朝上/);
+    assert.deepEqual(await spoken(p),[],'no speech when muted or waiting for permission');
+    await click(p,'cam-sound');
+    await click(p,'cam-face-F');
+    await p.waitForFunction(()=>window.speechLog.at(-1)==='白上',null,{timeout:2500});
+    assert.deepEqual((await spoken(p)).slice(-2),['绿镜头','白上']);
+    await click(p,'cam-face-U');
+    assert.deepEqual((await spoken(p)).slice(-2),['白镜头','蓝上'],'custom top and front on a retake');
+    await p.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+    await p.waitForFunction(()=>!window.speakers.size,null,{timeout:1000});
+    await voice.click();assert.equal(await voice.getAttribute('aria-checked'),'false');
+    assert.equal(await sound.getAttribute('aria-pressed'),'true');
+    const n=(await spoken(p)).length;
+    await click(p,'cam-face-D');assert.equal((await spoken(p)).length,n,'chimes only');
+    await repeat.click();assert.deepEqual((await spoken(p)).slice(n),['黄镜头','绿上'],'explicit replay is still available');
+    await click(p,'cam-sound');
+    await p.waitForFunction(()=>!window.speakers.size,null,{timeout:1000});
     await click(p,'cam-back');await click(p,'centers');await click(p,'standard-centers');await click(p,'scan-back');
     // Drafts saved by older versions can still contain fixed photo axes.
     const fixed=rotateGrid(apply(HOME,parse('R U2 F2 U2')),'F',3);
@@ -64,12 +86,24 @@ for(const engine of [chromium,webkit,firefox]){
     await click(p,'scan-more');await click(p,'scan-reset');await click(p,'camera');
     assert.equal(await sound.getAttribute('aria-pressed'),'false','remember mute across reloads');
     await click(p,'cam-sound');assert.equal(await sound.getAttribute('aria-pressed'),'true');
+    assert.equal(await voice.getAttribute('aria-checked'),'false','remember chimes-only across reloads');
+    await voice.click();await p.waitForFunction(()=>window.speechLog.at(-1)==='黄上');
+    assert.deepEqual(await spoken(p),['蓝镜头','黄上']);
     const six=s=>Promise.all([...'FRBLUD'].map(f=>photo(p,s,f)));
     const singles=await six(cube),a=singles.slice(0,3);
+    // Mobile browsers may suspend output while a native picker is open.
+    await p.evaluate(async()=>{
+      const ctx=window.speechContext,play=ctx.createOscillator.bind(ctx);
+      window.chirps=0;ctx.createOscillator=()=>{window.chirps++;return play()};
+      await ctx.suspend();
+    });
     await select(p,singles[0]);await p.waitForSelector('.cam-count:has-text("1 / 6")');
+    await p.waitForFunction(()=>window.speechLog.includes('红镜头'));
+    assert.equal(await p.evaluate(()=>window.chirps),1,'resume the cue as well as the voice');
     assert.match(await hold(),/红色中心朝向镜头.*黄色中心朝上/);
     assert.match(await p.locator('.cam-note').innerText(),/已扫好.*红色/);
     await select(p,singles[0]);await p.waitForSelector('.cam-view[data-stage=adjust]');
+    assert.ok(!await repeat.isVisible(),'no hold replay during photo adjustment');
     assert.match(await p.locator('.cam-count').innerText(),/1 \/ 6/,'do not count the previous face twice');
     assert.ok(await p.locator('[data-action=cam-main]').isDisabled());
     await select(p,singles.slice(1,3));await p.waitForSelector('.cam-count:has-text("3 / 6")');
@@ -98,6 +132,8 @@ for(const engine of [chromium,webkit,firefox]){
     await click(p,'mode-free');await click(p,'physical');await click(p,'camera');
     const wrong=(cube[0]==='U'?'L':'U')+cube.slice(1);
     await select(p,await six(wrong));await p.waitForSelector('.cam-view[data-stage=problem]');
+    assert.ok(!await repeat.isVisible(),'no out-of-date hold during color review');
+    assert.equal((await spoken(p)).at(-1),'请核对屏幕','a conflict is not a completed scan');
     assert.match(await p.locator('.cam-note').innerText(),/多了/);await shot(p,id+'-wrong-count');
     await p.locator('.cam-faces [data-action=cam-face-U]').click();await select(p,singles[4]);await started(p,cube);
     const mistaken=[...apply(HOME,parse('R U F B D'))];
@@ -117,6 +153,7 @@ for(const engine of [chromium,webkit,firefox]){
     await p.waitForFunction(()=>document.querySelector('.cam-view')?.dataset.stage==='idle'||!document.querySelector('dialog[open]'));
     assert.equal(await p.locator('dialog[open]').count(),0,'do not ask for a sixth face if it is uniquely determined');
     await started(p,unique);
+    assert.equal((await spoken(p)).at(-1),'扫描完成','a unique fifth face ends the voice guide');
     await click(p,'mode-free');await click(p,'physical');await click(p,'camera');
     const ambiguous=apply(HOME,parse('R F B L2 U R L D R2 B L'));
     await select(p,await five(ambiguous));await p.waitForSelector('.cam-count:has-text("5 / 6")');
@@ -141,6 +178,7 @@ for(const engine of [chromium,webkit,firefox]){
     await p.waitForFunction(()=>document.querySelector('.cam-count')?.textContent.includes('6 / 6')||!document.querySelector('dialog[open]'));
     assert.equal(await p.locator('.cam-note.warn,.cam-review .wrong').count(),0,'multiple fits are not bad stickers');
     assert.match(await p.locator('.cam-instruction').innerText(),/2 种拼法/);
+    assert.equal((await spoken(p)).at(-1),'请核对屏幕','ask for confirmation rather than reading a seventh face');
     const preview=()=>p.locator('.cam-review .net').evaluate(el=>Array.from('URFDLB',f=>[...el.querySelectorAll('.net-'+f+' .tile')].map(t=>t.classList[1]).join('')).join(''));
     assert.equal(await preview(),apply(HOME,['R']));await checkFit(p);await shot(p,'camera-choices-'+id);
     await p.setViewportSize({width:375,height:548});
@@ -176,6 +214,6 @@ for(const engine of [chromium,webkit,firefox]){
     await click(p,'mode-free');await click(p,'physical');await click(p,'camera');
     await select(p,[...await six(HOME),singles[0]]);
     await p.waitForSelector('.review-dialog:has-text("六面已还原")');assert.equal(await draft(),HOME,'stop processing on first valid cube');
-    await close();console.log(id,'single-face guidance, mute preference, manual draft + undo, permission, invalid file, duplicate, retake, photo alignment, ambiguous and conflicting grids, early stop OK');
+    await close();console.log(id,'custom spoken holds, replay, chimes-only, mute, manual draft + undo, permission, invalid file, duplicate, retake, photo alignment, ambiguous and conflicting grids, early stop OK');
   }finally{await b.close()}
 }

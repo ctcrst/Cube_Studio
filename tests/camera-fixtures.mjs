@@ -1,5 +1,24 @@
 // Independent perspective rasterizer for recognition tests, not bundled into the app.
 import {offset} from '../src/core.js';
+// Observe real decoded audio, never synthesize recognition results. The MP3
+// contains 1.4-second clips for the lens, the top, then two status messages.
+export function trackSpeech(){
+ const start=AudioBufferSourceNode.prototype.start;
+ window.speechLog=[];window.speakers=new Set();
+ AudioBufferSourceNode.prototype.start=function(when,offset,duration){
+  const result=start.apply(this,arguments);
+  if(this.buffer?.duration>1){
+   window.speechContext=this.context;
+   const slot=Math.round(offset/1.4);
+   const label=slot<12?'黄红蓝白橙绿'[slot%6]+(slot<6?'镜头':'上'):['扫描完成','请核对屏幕'][slot-12];
+   window.speechLog.push(label);
+   window.speakers.add(this);
+   this.addEventListener('ended',()=>window.speakers.delete(this));
+  }
+  return result;
+ };
+}
+export const spoken=p=>p.evaluate(()=>window.speechLog);
 const colors={U:[246,216,29],R:[214,28,48],F:[16,98,201],D:[235,237,242],L:[253,118,17],B:[15,166,88],'?':[14,16,17]};
 export function render(s,face,{yaw=0,pitch=0,size=.82,x=.5,y=.5,angle=0,distance=10,side=400,shadow=1,noise=0,swatches=colors}={}){
  if(!/^[FRBLUD]$/.test(face))throw Error('expected a single face');
